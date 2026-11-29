@@ -128,4 +128,37 @@ class SearchAndFilteringTest extends TestCase
             ->assertDontSee('+639170009999')
             ->assertDontSee($reporter->email);
     }
+
+    public function test_public_reward_filter_and_reward_details_render_on_browse_and_detail_pages(): void
+    {
+        $category = Category::query()->where('slug', 'mobile-phones')->firstOrFail();
+        $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $withReward = ItemReport::factory()->verified()->create([
+            'item_name' => 'Lost Drone With Cash Reward',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'reward_offered' => true,
+            'reward_details' => 'PHP 3,000 owner reward',
+        ]);
+
+        ItemReport::factory()->verified()->create([
+            'item_name' => 'Lost Hat Without Reward',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'reward_offered' => false,
+        ]);
+
+        $this->get(route('public.items.index', ['reward_only' => '1']))
+            ->assertOk()
+            ->assertSee('Lost Drone With Cash Reward')
+            ->assertSee('PHP 3,000 owner reward')
+            ->assertDontSee('Lost Hat Without Reward');
+
+        $this->get(route('public.items.show', $withReward->reference_no))
+            ->assertOk()
+            ->assertSee('Owner Reward Offered')
+            ->assertSee('PHP 3,000 owner reward')
+            ->assertSee('I Found This Item');
+    }
 }

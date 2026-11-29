@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable(['type', 'code', 'name', 'contact_email', 'contact_phone', 'address', 'is_active'])]
 class Organization extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     protected function casts(): array
     {

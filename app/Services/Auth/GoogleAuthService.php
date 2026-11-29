@@ -161,12 +161,15 @@ class GoogleAuthService
                 ?? Organization::query()->where('is_active', true)->orderBy('id')->value('id');
         }
 
-        $existing = OrganizationMembership::query()
+        $existing = OrganizationMembership::withTrashed()
             ->where('user_id', $user->id)
             ->where('organization_id', $organizationId)
             ->first();
 
         if ($existing instanceof OrganizationMembership) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
             if ($existing->role_id !== $role->id || $existing->status !== MembershipStatus::Active) {
                 $existing->forceFill([
                     'role_id' => $role->id,

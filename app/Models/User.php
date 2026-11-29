@@ -9,14 +9,24 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['google_id', 'name', 'email', 'avatar_url', 'locale', 'status', 'last_login_at', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasFactory;
+    use HasRoles {
+        hasPermissionTo as protected spatieHasPermissionTo;
+        hasRole as protected spatieHasRole;
+    }
+    use Notifiable;
+    use SoftDeletes;
+
+    protected string $guard_name = 'web';
 
     protected function casts(): array
     {
@@ -52,6 +62,14 @@ class User extends Authenticatable
 
     public function isPlatformSuperAdmin(): bool
     {
+        if ($this->status !== UserStatus::Active) {
+            return false;
+        }
+
+        if ($this->hasRole('platform_super_admin')) {
+            return true;
+        }
+
         return $this->activeMemberships()
             ->whereNull('organization_id')
             ->whereHas('role', fn ($query) => $query->where('key', 'platform_super_admin'))
@@ -60,7 +78,17 @@ class User extends Authenticatable
 
     public function isInstitutionalUser(): bool
     {
-        return $this->activeInstitutionalMembership() !== null;
+        if ($this->status !== UserStatus::Active) {
+            return false;
+        }
+
+        if ($this->activeInstitutionalMembership() !== null) {
+            return true;
+        }
+
+        return $this->roles()
+            ->whereIn('scope', [RoleScope::Platform->value, RoleScope::Organization->value])
+            ->exists();
     }
 
     public function organizationId(): ?int
@@ -70,7 +98,12 @@ class User extends Authenticatable
 
     public function roleKey(): string
     {
-        return $this->activeInstitutionalMembership()?->role?->key ?? 'public_user';
+        $membershipKey = $this->activeInstitutionalMembership()?->role?->key;
+        if ($membershipKey !== null) {
+            return $membershipKey;
+        }
+
+        return $this->roles()->first()?->key ?? 'public_user';
     }
 
     public function belongsToOrganization(int $organizationId): bool
@@ -80,22 +113,52 @@ class User extends Authenticatable
             ->exists();
     }
 
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        if ($this->spatieHasRole($roles, $guard)) {
+            return true;
+        }
+
+        if (is_string($roles)) {
+            $this->loadMissing('roles');
+            $candidates = str_contains($roles, '|') ? $this->convertPipeToArray($roles) : [$roles];
+
+            return ($guard ? $this->roles->where('guard_name', $guard) : $this->roles)
+                ->contains(fn (Role $role): bool => in_array($role->key, $candidates, true));
+        }
+
+        return false;
+    }
+
+    public function hasPermissionTo($permission, ?string $guardName = null): bool
+    {
+        if ($this->status !== UserStatus::Active) {
+            return false;
+        }
+
+        if ($this->spatieHasPermissionTo($permission, $guardName)) {
+            return true;
+        }
+
+        if (! $this->isInstitutionalUser() && $this->roles()->doesntExist()) {
+            $publicRole = Role::query()->where('key', 'public_user')->first();
+            if ($publicRole instanceof Role) {
+                $permissionModel = $this->filterPermission($permission, $guardName);
+
+                return $publicRole->hasPermissionTo($permissionModel, $guardName);
+            }
+        }
+
+        return false;
+    }
+
     public function hasPermission(string $permissionKey): bool
     {
         if ($this->status !== UserStatus::Active) {
             return false;
         }
 
-        $membership = $this->activeInstitutionalMembership();
-
-        if ($membership !== null) {
-            return $membership->role->permissions->contains('key', $permissionKey);
-        }
-
-        return Role::query()
-            ->where('key', 'public_user')
-            ->whereHas('permissions', fn ($query) => $query->where('key', $permissionKey))
-            ->exists();
+        return $this->checkPermissionTo($permissionKey);
     }
 
     public function reportedItems(): HasMany

@@ -672,3 +672,9 @@ div.dt-container .pagination .page-link {
         font-size: 1.5rem;
     }
 }
+
+.blf-perm-switch.form-check-input {
+    width: 2.4rem;
+    height: 1.25rem;
+    cursor: pointer;
+}

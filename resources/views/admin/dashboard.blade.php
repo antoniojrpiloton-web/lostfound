@@ -21,8 +21,11 @@
             </p>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             @if ($user->hasPermission('report.encode_on_behalf'))
+                <a href="{{ route('admin.lost.create') }}" class="btn btn-sm btn-outline-primary fw-medium px-3">
+                    <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ __('Register Lost Item') }}
+                </a>
                 <a href="{{ route('admin.found.create') }}" class="btn btn-sm btn-primary fw-medium px-3">
                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ __('Register Found Item') }}
                 </a>

@@ -10,6 +10,7 @@ use App\Models\ItemImage;
 use App\Models\ItemReport;
 use App\Models\Location;
 use App\Services\Localization\ContentTranslationService;
+use App\Services\MasterData\MasterDataCacheService;
 use App\Services\Matching\VisualSearchService;
 use App\Services\Reports\FacebookPosterService;
 use App\Services\Reports\ItemSearchService;
@@ -27,20 +28,22 @@ class PublicItemController extends Controller
         public VisualSearchService $visualSearch,
         public ContentTranslationService $contentTranslation,
         public FacebookPosterService $facebookPoster,
+        public MasterDataCacheService $masterData,
     ) {}
 
     public function index(Request $request): View
     {
-        $filters = $request->only(['q', 'type', 'category_id', 'barangay_id', 'location_id', 'date_from', 'date_to', 'public_status', 'sort']);
-        $items = $this->searchService->searchPublic($filters, 12);
+        $filters = $request->only(['q', 'type', 'category_id', 'barangay_id', 'location_id', 'date_from', 'date_to', 'public_status', 'reward_only', 'sort']);
+        $items = $this->searchService->searchPublic($filters, 20);
         $items->getCollection()->loadMissing('images');
 
+        $topCategories = $this->masterData->categories()->whereNull('parent_id')->values();
         $selectedCategory = ! empty($filters['category_id']) ? Category::query()->with('parent')->find((int) $filters['category_id']) : null;
         $selectedBarangay = ! empty($filters['barangay_id']) ? Barangay::query()->find((int) $filters['barangay_id']) : null;
         $selectedLocation = ! empty($filters['location_id']) ? Location::query()->with('barangay')->find((int) $filters['location_id']) : null;
         $visualSearchEnabled = $this->visualSearch->isVisualSearchEnabled();
 
-        return view('public.items.index', compact('items', 'filters', 'selectedCategory', 'selectedBarangay', 'selectedLocation', 'visualSearchEnabled'));
+        return view('public.items.index', compact('items', 'filters', 'topCategories', 'selectedCategory', 'selectedBarangay', 'selectedLocation', 'visualSearchEnabled'));
     }
 
     public function visualSearch(Request $request): View
@@ -95,7 +98,7 @@ class PublicItemController extends Controller
             ->where('category_id', $report->category_id)
             ->whereKeyNot($report->id)
             ->latest('occurred_date')
-            ->limit(3)
+            ->limit(5)
             ->get();
 
         $fbShareUrl = route('public.items.show', $report->reference_no);
@@ -145,7 +148,7 @@ class PublicItemController extends Controller
 
     public function apiSearch(Request $request): JsonResponse
     {
-        $filters = $request->only(['q', 'type', 'category_id', 'barangay_id', 'location_id', 'date_from', 'date_to', 'public_status', 'sort']);
+        $filters = $request->only(['q', 'type', 'category_id', 'barangay_id', 'location_id', 'date_from', 'date_to', 'public_status', 'reward_only', 'sort']);
         $items = $this->searchService->searchPublic($filters, 10);
 
         return response()->json([

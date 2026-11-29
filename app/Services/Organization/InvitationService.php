@@ -124,19 +124,33 @@ class InvitationService
                 throw new InvitationException(__('Your account already has an active institutional membership.'));
             }
 
-            $membership = OrganizationMembership::query()->updateOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'organization_id' => $invitation->organization_id,
-                ],
-                [
+            $membership = OrganizationMembership::withTrashed()
+                ->where('user_id', $user->id)
+                ->where('organization_id', $invitation->organization_id)
+                ->first();
+
+            if ($membership instanceof OrganizationMembership) {
+                if ($membership->trashed()) {
+                    $membership->restore();
+                }
+                $membership->forceFill([
                     'role_id' => $invitation->role_id,
                     'status' => MembershipStatus::Active,
                     'invited_by' => $invitation->invited_by,
                     'approved_by' => $invitation->invited_by,
                     'approved_at' => now(),
-                ]
-            );
+                ])->save();
+            } else {
+                $membership = OrganizationMembership::query()->create([
+                    'user_id' => $user->id,
+                    'organization_id' => $invitation->organization_id,
+                    'role_id' => $invitation->role_id,
+                    'status' => MembershipStatus::Active,
+                    'invited_by' => $invitation->invited_by,
+                    'approved_by' => $invitation->invited_by,
+                    'approved_at' => now(),
+                ]);
+            }
 
             $invitation->forceFill([
                 'accepted_at' => now(),

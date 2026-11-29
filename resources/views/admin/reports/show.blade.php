@@ -13,6 +13,11 @@
 
 @section('actions')
     <div class="d-flex flex-wrap gap-2">
+        @can('updateInstitutional', $report)
+            <a href="{{ route('admin.reports.edit', $report) }}" class="btn btn-sm btn-primary">
+                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>{{ __('Edit Report') }}
+            </a>
+        @endcan
         @if ($report->is_public)
             <a href="{{ route('public.items.show', $report->reference_no) }}" target="_blank" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>{{ __('View Public Listing') }}
@@ -230,7 +235,7 @@
                 </div>
             @endif
 
-            <div class="blf-panel-card">
+            <div class="blf-panel-card mb-3">
                 <div class="px-3 py-2 border-bottom">
                     <span class="small fw-semibold text-navy">{{ __('Status & Custody Timeline') }}</span>
                 </div>
@@ -250,6 +255,63 @@
                             @endif
                         </div>
                     @endforeach
+                </div>
+            </div>
+
+            <div class="blf-panel-card">
+                <div class="px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
+                    <span class="small fw-semibold text-navy">
+                        <i class="bi bi-shield-check text-primary me-1" aria-hidden="true"></i>{{ __('Audit Trail') }}
+                    </span>
+                    <span class="badge bg-light text-secondary border">{{ $auditLogs->count() }}</span>
+                </div>
+                <div class="list-group list-group-flush">
+                    @forelse ($auditLogs as $log)
+                        @php
+                            $oldVals = is_array($log->old_values) ? $log->old_values : [];
+                            $newVals = is_array($log->new_values) ? $log->new_values : [];
+                            $auditReason = $newVals['audit_reason'] ?? null;
+                            $changedKeys = array_values(array_diff(array_keys($newVals), ['audit_reason']));
+                        @endphp
+                        <div class="list-group-item px-3 py-2 small">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                                <div>
+                                    <code class="text-primary">{{ $log->action }}</code>
+                                    <span class="text-navy fw-medium ms-1">{{ $log->user?->name ?? __('System') }}</span>
+                                </div>
+                                <span class="text-secondary" style="font-size: 0.72rem;">{{ $log->created_at?->format('M d, Y H:i') }}</span>
+                            </div>
+                            @if ($auditReason)
+                                <div class="text-navy mb-1">
+                                    <span class="text-secondary">{{ __('Reason:') }}</span> {{ $auditReason }}
+                                </div>
+                            @endif
+                            @if ($changedKeys !== [])
+                                <div class="d-grid gap-1 mt-1 p-2 rounded bg-light border" style="font-size: 0.74rem;">
+                                    @foreach ($changedKeys as $key)
+                                        @php
+                                            $beforeVal = array_key_exists($key, $oldVals) ? $oldVals[$key] : null;
+                                            $afterVal = $newVals[$key] ?? null;
+                                            $formatAuditVal = static fn (mixed $val): string => match (true) {
+                                                $val === null, $val === '' => '—',
+                                                is_bool($val) => $val ? 'Yes' : 'No',
+                                                is_array($val) => json_encode($val),
+                                                default => Illuminate\Support\Str::limit((string) $val, 80),
+                                            };
+                                        @endphp
+                                        <div>
+                                            <span class="fw-semibold text-secondary">{{ str_replace('_', ' ', ucfirst((string) $key)) }}:</span>
+                                            <span class="text-danger text-decoration-line-through">{{ $formatAuditVal($beforeVal) }}</span>
+                                            <span class="mx-1 text-secondary">&rarr;</span>
+                                            <span class="text-success fw-medium">{{ $formatAuditVal($afterVal) }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="p-3 small text-secondary text-center">{{ __('No audit entries recorded yet.') }}</div>
+                    @endforelse
                 </div>
             </div>
         </div>

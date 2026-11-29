@@ -3,41 +3,48 @@
 @section('title', __('Sign In'))
 
 @section('content')
-    <section class="py-5">
-        <div class="container">
-            <div class="row justify-content-center">
-                <div class="col-md-7 col-lg-5">
-                    <div class="card">
-                        <div class="card-body p-4">
-                            <div class="text-center mb-3">
-                                <img src="{{ asset('images/boracay-lf-logo.png') }}" alt="{{ __('Boracay Lost and Found') }}" width="88" height="88" class="mb-2" style="object-fit: contain;">
-                                <h1 class="h4 text-navy fw-semibold mb-1">{{ __('Sign in to Boracay Lost and Found') }}</h1>
-                                <p class="text-secondary small mb-0">
-                                    {{ __('Use your Google account to submit lost or found reports, track report status, or file an ownership claim.') }}
-                                </p>
-                            </div>
-
-                            @if ($errors->has('google'))
-                                <div class="alert alert-danger py-2 px-3 small" role="alert">
-                                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
-                                    {{ $errors->first('google') }}
-                                </div>
-                            @endif
-
-                            <a href="{{ route('auth.google.redirect', request()->only('invite')) }}" class="btn btn-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2">
-                                <i class="bi bi-google" aria-hidden="true"></i>
-                                <span>{{ __('Continue with Google') }}</span>
-                            </a>
-
-                            <hr class="my-4">
-
-                            <p class="small text-body-secondary mb-0">
-                                {{ __('Police and authorized desk personnel also sign in with Google. Administrative access is granted only through an authorized invitation.') }}
-                            </p>
-                        </div>
-                    </div>
+    <div class="blf-auth-wrap">
+        <div class="blf-auth-card">
+            <div class="p-4 p-sm-5">
+                <div class="text-center mb-4">
+                    <img src="{{ asset('images/boracay-lf-logo.png') }}" alt="{{ __('Boracay Lost and Found') }}" width="64" height="64" class="mb-3" style="object-fit: contain;">
+                    <div class="blf-page-eyebrow mb-1">{{ __('Boracay Island · Malay, Aklan') }}</div>
+                    <h1 class="h4 text-navy fw-bold mb-2" style="letter-spacing: -0.02em;">{{ __('Sign in to Boracay Lost and Found') }}</h1>
+                    <p class="text-secondary small mb-0">
+                        {{ __('Use your Google account to submit lost or found reports, track report status, or file an ownership claim.') }}
+                    </p>
                 </div>
+
+                @if ($errors->has('google'))
+                    <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                        {{ $errors->first('google') }}
+                    </div>
+                @endif
+
+                <a href="{{ route('auth.google.redirect', request()->only('invite')) }}" class="btn blf-google-btn w-100 d-flex align-items-center justify-content-center gap-2">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                    </svg>
+                    <span>{{ __('Continue with Google') }}</span>
+                </a>
+
+                <div class="blf-auth-or my-4">
+                    <span>{{ __('or') }}</span>
+                </div>
+
+                <a href="{{ route('staff.login') }}" class="btn btn-light bg-white border text-navy w-100 py-2 small fw-medium">
+                    <i class="bi bi-shield-lock me-1 text-secondary" aria-hidden="true"></i>{{ __('Police & Staff Credentials Sign-In') }}
+                </a>
+            </div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex align-items-center justify-content-between gap-2" style="font-size: 0.75rem;">
+                <span class="text-secondary">{{ __('Protected under RA 10173 Data Privacy') }}</span>
+                <a href="{{ route('public.help') }}" class="text-decoration-none fw-medium">{{ __('Help') }}</a>
             </div>
         </div>
-    </section>
+    </div>
 @endsection

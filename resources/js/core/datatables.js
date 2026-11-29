@@ -2,6 +2,32 @@ import $ from 'jquery';
 import DataTable from 'datatables.net-bs5';
 import { initConfirmDialogs } from './core-confirm-hook';
 
+window.BLFClientTable = (tableEl, options = {}) => {
+    if (!tableEl) {
+        return null;
+    }
+    if (tableEl._blfDataTable) {
+        return tableEl._blfDataTable;
+    }
+
+    const dt = new DataTable(tableEl, {
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        order: [[0, 'asc']],
+        columnDefs: [
+            { targets: -1, orderable: false, searchable: false, className: 'text-end' },
+        ],
+        language: {
+            search: '',
+            searchPlaceholder: 'Search table...',
+            lengthMenu: 'Show _MENU_',
+        },
+        ...options,
+    });
+    tableEl._blfDataTable = dt;
+    return dt;
+};
+
 export function initDataTables() {
     document.querySelectorAll('table[data-datatable-url]').forEach((tableEl) => {
         if (tableEl.dataset.dtInitialized === '1') {
@@ -58,6 +84,7 @@ export function initDataTables() {
         }
 
         const dt = new DataTable(tableEl, config);
+        tableEl._blfDataTable = dt;
 
         $(tableEl).on('draw.dt', () => {
             initConfirmDialogs();

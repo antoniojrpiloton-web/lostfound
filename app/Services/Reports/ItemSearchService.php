@@ -71,6 +71,10 @@ class ItemSearchService
             };
         }
 
+        if (! empty($filters['reward_only'])) {
+            $query->where('reward_offered', true);
+        }
+
         $sort = (string) ($filters['sort'] ?? ($booleanQuery !== '' ? 'relevance' : 'newest'));
 
         if ($sort === 'relevance' && $booleanQuery !== '') {

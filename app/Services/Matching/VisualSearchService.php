@@ -400,6 +400,16 @@ class VisualSearchService
             }
         }
 
+        if ($embeddings->isEmpty() && $modelVersion === 'php-gd-v3') {
+            $this->scoreScopedImagesWithPhpGd(
+                scopeFilter: $scopeFilter,
+                queryVector: $queryVector,
+                minScore: $minScore,
+                allScored: $allScored,
+                bestPerReport: $bestPerReport,
+            );
+        }
+
         $sorted = collect($bestPerReport)
             ->sortByDesc('similarity')
             ->values();
@@ -451,17 +461,20 @@ class VisualSearchService
         $queryVector = $embedded['vector'];
         $modelVersion = $embedded['model_version'];
 
+        $lostScopeFilter = function ($query): void {
+            $query->where('type', ReportType::Lost)
+                ->where('verification_status', VerificationStatus::Verified)
+                ->where('item_status', ItemStatus::Open);
+        };
+
         $embeddings = ImageEmbedding::query()
             ->where('model_version', $modelVersion)
-            ->whereHas('itemReport', function ($query): void {
-                $query->where('type', ReportType::Lost)
-                    ->where('verification_status', VerificationStatus::Verified)
-                    ->where('item_status', ItemStatus::Open);
-            })
+            ->whereHas('itemReport', $lostScopeFilter)
             ->with(['itemReport.category', 'itemReport.barangay'])
             ->get();
 
         $bestPerReport = [];
+        $allScored = [];
         foreach ($embeddings as $embedding) {
             $vec = is_array($embedding->vector) ? array_map('floatval', $embedding->vector) : [];
             $sim = $this->cosineSimilarity($queryVector, $vec);
@@ -477,6 +490,16 @@ class VisualSearchService
                     'similarity' => round($sim, 4),
                 ];
             }
+        }
+
+        if ($embeddings->isEmpty() && $modelVersion === 'php-gd-v3') {
+            $this->scoreScopedImagesWithPhpGd(
+                scopeFilter: $lostScopeFilter,
+                queryVector: $queryVector,
+                minScore: $minScore,
+                allScored: $allScored,
+                bestPerReport: $bestPerReport,
+            );
         }
 
         return collect($bestPerReport)->sortByDesc('similarity')->take($limit)->values();
@@ -667,5 +690,51 @@ class VisualSearchService
             'engine' => $modelVersion,
             'semantic' => (int) round($overall * 100),
         ];
+    }
+
+    protected function scoreScopedImagesWithPhpGd(
+        callable $scopeFilter,
+        array $queryVector,
+        float $minScore,
+        array &$allScored,
+        array &$bestPerReport,
+    ): void {
+        $images = ItemImage::query()
+            ->whereHas('itemReport', $scopeFilter)
+            ->with(['itemReport.category.parent', 'itemReport.barangay', 'itemReport.location', 'itemReport.custodyOrganization'])
+            ->limit(150)
+            ->get();
+
+        foreach ($images as $image) {
+            if (! $image->itemReport instanceof ItemReport || ! Storage::disk('local')->exists($image->private_path)) {
+                continue;
+            }
+
+            $bytes = Storage::disk('local')->get($image->private_path);
+            $embedded = $this->embedWithPhpGd($bytes);
+            if (! $embedded['supported'] || $embedded['vector'] === []) {
+                continue;
+            }
+
+            $vec = $embedded['vector'];
+            $sim = $this->cosineSimilarity($queryVector, $vec);
+            $reportId = $image->item_report_id;
+
+            if (! isset($allScored[$reportId]) || $sim > $allScored[$reportId]['similarity']) {
+                $allScored[$reportId] = [
+                    'report' => $image->itemReport,
+                    'similarity' => round($sim, 4),
+                    'breakdown' => $this->computeVisualBreakdown($queryVector, $vec, 'php-gd-v3', $sim),
+                ];
+            }
+
+            if ($sim < $minScore) {
+                continue;
+            }
+
+            if (! isset($bestPerReport[$reportId]) || $sim > $bestPerReport[$reportId]['similarity']) {
+                $bestPerReport[$reportId] = $allScored[$reportId];
+            }
+        }
     }
 }

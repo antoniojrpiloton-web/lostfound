@@ -7,6 +7,8 @@ use App\Enums\DisposalStatus;
 use App\Enums\MatchStatus;
 use App\Enums\MembershipStatus;
 use App\Enums\ReportType;
+use App\Enums\RoleScope;
+use App\Enums\UserStatus;
 use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -21,6 +23,9 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\OrganizationInvitation;
 use App\Models\OrganizationMembership;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\Disposals\DisposalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,8 +78,15 @@ class AdminDataTableController extends Controller
         [$start, $length] = $this->resolvePagination($request);
         $rows = $query->skip($start)->take($length)->get();
 
-        $data = $rows->map(function (ItemReport $report): array {
-            $actions = '<a href="'.e(route('admin.reports.show', $report)).'" class="btn btn-sm btn-outline-primary" title="'.e(__('Review')).'"><i class="bi bi-eye me-1"></i>'.e(__('Review')).'</a>';
+        $data = $rows->map(function (ItemReport $report) use ($user): array {
+            $actions = '<div class="d-inline-flex align-items-center gap-1">'
+                .'<a href="'.e(route('admin.reports.show', $report)).'" class="btn btn-sm btn-outline-primary" title="'.e(__('Review')).'"><i class="bi bi-eye me-1"></i>'.e(__('Review')).'</a>';
+
+            if ($user instanceof User && $user->can('updateInstitutional', $report)) {
+                $actions .= '<a href="'.e(route('admin.reports.edit', $report)).'" class="btn btn-sm btn-light border text-navy" title="'.e(__('Edit Report')).'"><i class="bi bi-pencil-square" aria-hidden="true"></i></a>';
+            }
+
+            $actions .= '</div>';
 
             $locationText = $report->location?->name ?: ($report->location_details ? $report->translated('location_details') : '—');
 
@@ -691,6 +703,227 @@ class AdminDataTableController extends Controller
                 '<span class="small text-secondary">'.e($target).'</span>',
                 '<code class="small text-secondary">'.e((string) ($log->ip_address ?: '—')).'</code>',
                 '<span class="small text-secondary">'.e((string) $log->created_at?->format('M d, Y H:i')).'</span>',
+            ];
+        })->all();
+
+        return $this->dtResponse($request, $recordsTotal, $recordsFiltered, $data);
+    }
+
+    public function roles(Request $request): JsonResponse
+    {
+        $baseQuery = Role::query();
+        $recordsTotal = (clone $baseQuery)->count();
+
+        $query = (clone $baseQuery)->withCount(['permissions', 'users'])->with('permissions');
+
+        if ($request->filled('scope') && in_array($request->string('scope')->toString(), RoleScope::values(), true)) {
+            $query->where('scope', $request->string('scope')->toString());
+        }
+
+        $search = $this->resolveSearch($request);
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $query->where(function ($builder) use ($like): void {
+                $builder->where('name', 'like', $like)
+                    ->orWhere('key', 'like', $like)
+                    ->orWhere('description', 'like', $like);
+            });
+        }
+
+        $recordsFiltered = (clone $query)->count();
+        [$orderCol, $orderDir] = $this->resolveOrder($request, [1 => 'name', 2 => 'scope', 3 => 'permissions_count', 4 => 'users_count'], 'name', 'asc');
+        $query->orderBy($orderCol, $orderDir);
+
+        [$start, $length] = $this->resolvePagination($request);
+        $rows = $query->skip($start)->take($length)->get();
+
+        $data = $rows->map(function (Role $role): array {
+            $isCore = in_array($role->key, RoleController::CORE_ROLE_KEYS, true);
+            $scopeVal = $role->scope instanceof RoleScope ? $role->scope->value : (string) $role->scope;
+            $scopeBadge = match ($scopeVal) {
+                'platform' => '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">'.e(__('Platform')).'</span>',
+                'organization' => '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">'.e(__('Organization')).'</span>',
+                default => '<span class="badge bg-light text-secondary border">'.e(__('Public')).'</span>',
+            };
+
+            $actions = '<div class="btn-group btn-group-sm">'
+                .'<a href="'.e(route('admin.roles.permissions', $role)).'" class="btn btn-outline-primary" title="'.e(__('Assign Permissions')).'">'
+                .'<i class="bi bi-shield-check me-1"></i>'.e(__('Permissions')).'</a>'
+                .'<button type="button" class="btn btn-outline-secondary" data-role-edit="'.$role->id.'" title="'.e(__('Edit Role')).'">'
+                .'<i class="bi bi-pencil"></i></button>';
+
+            if (! $isCore) {
+                $actions .= '<button type="button" class="btn btn-outline-danger" data-role-delete="'.$role->id.'" data-role-name="'.e($role->name).'" title="'.e(__('Delete Role')).'">'
+                    .'<i class="bi bi-trash"></i></button>';
+            }
+
+            $actions .= '</div>';
+
+            $coreTag = $isCore ? ' <span class="badge bg-light text-secondary border fw-normal ms-1">'.e(__('Core')).'</span>' : '';
+            $previewPerms = $role->permissions->take(3)->map(fn (Permission $p): string => '<span class="badge bg-light text-navy border fw-normal">'.e($p->key).'</span>')->implode(' ');
+            $extraCount = max(0, $role->permissions_count - 3);
+            $extraTag = $extraCount > 0 ? ' <span class="small text-secondary">+'.$extraCount.'</span>' : '';
+
+            return [
+                $actions,
+                '<div class="fw-medium text-navy">'.e($role->name).$coreTag.'</div><code class="small text-primary">'.e($role->key).'</code>',
+                $scopeBadge,
+                '<div class="fw-semibold text-navy small mb-1">'.e(__(':count permissions', ['count' => $role->permissions_count])).'</div><div>'.$previewPerms.$extraTag.'</div>',
+                '<span class="badge bg-light text-navy border">'.$role->users_count.'</span>',
+                '<span class="small text-secondary">'.e((string) ($role->description ?: '—')).'</span>',
+            ];
+        })->all();
+
+        return $this->dtResponse($request, $recordsTotal, $recordsFiltered, $data);
+    }
+
+    public function permissions(Request $request): JsonResponse
+    {
+        $baseQuery = Permission::query();
+        $recordsTotal = (clone $baseQuery)->count();
+
+        $query = (clone $baseQuery)->with('roles')->withCount('users');
+
+        if ($request->filled('group')) {
+            $query->where('group', $request->string('group')->toString());
+        }
+
+        $search = $this->resolveSearch($request);
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $query->where(function ($builder) use ($like): void {
+                $builder->where('key', 'like', $like)
+                    ->orWhere('name', 'like', $like)
+                    ->orWhere('group', 'like', $like)
+                    ->orWhere('description', 'like', $like);
+            });
+        }
+
+        $recordsFiltered = (clone $query)->count();
+        [$orderCol, $orderDir] = $this->resolveOrder($request, [1 => 'key', 2 => 'group', 4 => 'users_count'], 'group', 'asc');
+        $query->orderBy($orderCol, $orderDir)->orderBy('key');
+
+        [$start, $length] = $this->resolvePagination($request);
+        $rows = $query->skip($start)->take($length)->get();
+
+        $data = $rows->map(function (Permission $permission): array {
+            $isCore = in_array($permission->key, PermissionController::CORE_PERMISSION_KEYS, true);
+
+            $actions = '<div class="btn-group btn-group-sm">'
+                .'<button type="button" class="btn btn-outline-secondary" data-perm-edit="'.$permission->id.'" title="'.e(__('Edit Permission')).'">'
+                .'<i class="bi bi-pencil me-1"></i>'.e(__('Edit')).'</button>';
+
+            if (! $isCore) {
+                $actions .= '<button type="button" class="btn btn-outline-danger" data-perm-delete="'.$permission->id.'" data-perm-key="'.e($permission->key).'" title="'.e(__('Delete Permission')).'">'
+                    .'<i class="bi bi-trash"></i></button>';
+            }
+
+            $actions .= '</div>';
+
+            $roleBadges = $permission->roles->take(4)->map(fn (Role $r): string => '<span class="badge bg-light text-navy border fw-normal">'.e($r->name).'</span>')->implode(' ');
+            if ($permission->roles->count() > 4) {
+                $roleBadges .= ' <span class="small text-secondary">+'.($permission->roles->count() - 4).'</span>';
+            }
+            if ($roleBadges === '') {
+                $roleBadges = '<span class="small text-secondary">—</span>';
+            }
+
+            return [
+                $actions,
+                '<div class="fw-medium text-navy">'.e($permission->name).'</div><code class="small text-primary">'.e($permission->key).'</code>',
+                '<span class="badge bg-light text-secondary border text-uppercase">'.e($permission->group).'</span>',
+                $roleBadges,
+                '<span class="badge bg-light text-navy border">'.$permission->users_count.'</span>',
+            ];
+        })->all();
+
+        return $this->dtResponse($request, $recordsTotal, $recordsFiltered, $data);
+    }
+
+    public function users(Request $request): JsonResponse
+    {
+        $baseQuery = User::query();
+        $recordsTotal = (clone $baseQuery)->count();
+
+        $query = (clone $baseQuery)->with(['roles', 'permissions', 'activeMemberships.organization']);
+
+        if ($request->filled('role_id')) {
+            $roleId = (int) $request->input('role_id');
+            $query->whereHas('roles', fn ($q) => $q->where('roles.id', $roleId));
+        }
+
+        if ($request->filled('status') && in_array($request->string('status')->toString(), UserStatus::values(), true)) {
+            $query->where('status', $request->string('status')->toString());
+        }
+
+        $search = $this->resolveSearch($request);
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $query->where(function ($builder) use ($like): void {
+                $builder->where('name', 'like', $like)
+                    ->orWhere('email', 'like', $like);
+            });
+        }
+
+        $recordsFiltered = (clone $query)->count();
+        [$orderCol, $orderDir] = $this->resolveOrder($request, [1 => 'name', 5 => 'status'], 'id', 'desc');
+        $query->orderBy($orderCol, $orderDir);
+
+        [$start, $length] = $this->resolvePagination($request);
+        $rows = $query->skip($start)->take($length)->get();
+
+        $actor = $request->user();
+        $data = $rows->map(function (User $u) use ($actor): array {
+            $membership = $u->activeInstitutionalMembership();
+            $isSystemUser = $u->isInstitutionalUser();
+            $isSuperAdmin = $u->isPlatformSuperAdmin();
+            $orgLabel = $membership?->organization?->name ?? ($isSuperAdmin ? __('Platform-Wide') : __('Public Account'));
+
+            $roleBadges = $u->roles->map(function (Role $role): string {
+                $cls = $role->key === 'platform_super_admin' ? 'bg-primary-subtle text-primary border-primary-subtle' : 'bg-light text-navy';
+
+                return '<span class="badge '.$cls.' border fw-normal">'.e($role->name).'</span>';
+            })->implode(' ');
+
+            if ($roleBadges === '') {
+                $roleBadges = '<span class="badge bg-light text-secondary border fw-normal">'.e(__('Public User')).'</span>';
+            }
+
+            $directPerms = $u->permissions;
+            $directHtml = $directPerms->isEmpty()
+                ? '<span class="small text-secondary">—</span>'
+                : $directPerms->take(2)->map(fn (Permission $p): string => '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal">'.e($p->key).'</span>')->implode(' ')
+                    .($directPerms->count() > 2 ? ' <span class="small text-secondary">+'.($directPerms->count() - 2).'</span>' : '');
+
+            $actions = '<div class="btn-group btn-group-sm">'
+                .'<a href="'.e(route('admin.users.access.show', $u)).'" class="btn btn-outline-primary" title="'.e(__('Roles & Permissions')).'">'
+                .'<i class="bi bi-shield-check me-1"></i>'.e(__('Access')).'</a>'
+                .'<button type="button" class="btn btn-outline-secondary" data-user-edit="'.$u->id.'" title="'.e(__('Edit User')).'">'
+                .'<i class="bi bi-pencil"></i></button>';
+
+            if ($isSystemUser) {
+                $actions .= '<button type="button" class="btn btn-outline-secondary" data-user-password="'.$u->id.'" data-user-name="'.e($u->name).'" title="'.e(__('Set / Change Password')).'">'
+                    .'<i class="bi bi-key"></i></button>';
+            }
+
+            if (! $isSuperAdmin && (! $actor || $actor->id !== $u->id)) {
+                $actions .= '<button type="button" class="btn btn-outline-danger" data-user-delete="'.$u->id.'" data-user-name="'.e($u->name).'" title="'.e(__('Delete User')).'">'
+                    .'<i class="bi bi-trash"></i></button>';
+            }
+
+            $actions .= '</div>';
+
+            $authHint = $isSystemUser
+                ? ($u->password ? '<span class="badge bg-light text-secondary border fw-normal ms-1">'.e(__('Password Set')).'</span>' : '<span class="badge bg-light text-secondary border fw-normal ms-1">'.e(__('Google')).'</span>')
+                : '<span class="badge bg-light text-secondary border fw-normal ms-1">'.e(__('Public Only')).'</span>';
+
+            return [
+                $actions,
+                '<div class="fw-medium text-navy">'.e($u->name).$authHint.'</div><div class="small text-secondary">'.e($u->email).'</div>',
+                '<span class="small text-secondary">'.e($orgLabel).'</span>',
+                $roleBadges,
+                $directHtml,
+                $this->badge($u->status),
             ];
         })->all();
 

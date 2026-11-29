@@ -10,11 +10,15 @@ use App\Enums\MatchStatus;
 use App\Enums\ReportType;
 use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateAdminReportRequest;
+use App\Models\AuditLog;
 use App\Models\ImageEmbedding;
 use App\Models\ItemCustodyRecord;
 use App\Models\ItemImage;
 use App\Models\ItemReport;
+use App\Models\Location;
 use App\Models\Organization;
+use App\Models\Translation;
 use App\Models\User;
 use App\Services\Audit\AuditService;
 use App\Services\MasterData\MasterDataCacheService;
@@ -24,10 +28,12 @@ use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Reports\FacebookPosterService;
 use App\Services\Reports\OfficialPdfService;
 use App\Services\Reports\ReportVerificationService;
+use App\Services\Reports\SearchTextBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use RuntimeException;
@@ -43,6 +49,7 @@ class AdminReportController extends Controller
         public NotificationDispatcher $notifications,
         public OfficialPdfService $officialPdf,
         public FacebookPosterService $facebookPoster,
+        public SearchTextBuilder $searchTextBuilder,
     ) {}
 
     public function index(Request $request): View
@@ -196,6 +203,14 @@ class AdminReportController extends Controller
             : route('public.items.index', ['q' => $report->reference_no]);
         $fbCaption = $this->facebookPoster->buildCaption($report, $fbShareUrl);
 
+        $auditLogs = AuditLog::query()
+            ->where('auditable_type', $report->getMorphClass())
+            ->where('auditable_id', $report->id)
+            ->with('user')
+            ->latest('created_at')
+            ->limit(25)
+            ->get();
+
         return view('admin.reports.show', compact(
             'report',
             'matches',
@@ -206,7 +221,111 @@ class AdminReportController extends Controller
             'transferOrganizations',
             'fbShareUrl',
             'fbCaption',
+            'auditLogs',
         ));
+    }
+
+    public function edit(ItemReport $report): View
+    {
+        Gate::authorize('updateInstitutional', $report);
+
+        $report->load(['category.parent', 'location']);
+        $categories = $this->masterData->categories();
+        $locations = $this->masterData->locations();
+
+        return view('admin.reports.edit', compact('report', 'categories', 'locations'));
+    }
+
+    public function update(UpdateAdminReportRequest $request, ItemReport $report): RedirectResponse
+    {
+        $actor = $request->user();
+        $validated = $request->validated();
+        $auditReason = trim((string) $validated['audit_reason']);
+        $locationId = ! empty($validated['location_id']) ? (int) $validated['location_id'] : null;
+        $locationBarangayId = $locationId !== null ? Location::query()->whereKey($locationId)->value('barangay_id') : null;
+
+        $newData = [
+            'item_name' => trim((string) $validated['item_name']),
+            'category_id' => (int) $validated['category_id'],
+            'description' => trim((string) $validated['description']),
+            'brand' => isset($validated['brand']) && trim((string) $validated['brand']) !== '' ? trim((string) $validated['brand']) : null,
+            'model' => isset($validated['model']) && trim((string) $validated['model']) !== '' ? trim((string) $validated['model']) : null,
+            'color' => isset($validated['color']) && trim((string) $validated['color']) !== '' ? trim((string) $validated['color']) : null,
+            'distinguishing_features' => isset($validated['distinguishing_features']) && trim((string) $validated['distinguishing_features']) !== '' ? trim((string) $validated['distinguishing_features']) : null,
+            'occurred_date' => (string) $validated['occurred_date'],
+            'occurred_time' => isset($validated['occurred_time']) && $validated['occurred_time'] !== '' ? (string) $validated['occurred_time'] : null,
+            'barangay_id' => $locationBarangayId ?? $report->barangay_id,
+            'location_id' => $locationId,
+            'location_details' => isset($validated['location_details']) && trim((string) $validated['location_details']) !== '' ? trim((string) $validated['location_details']) : null,
+            'remarks' => isset($validated['remarks']) && trim((string) $validated['remarks']) !== '' ? trim((string) $validated['remarks']) : null,
+        ];
+
+        if ($report->type === ReportType::Found) {
+            $newData['finder_name'] = isset($validated['finder_name']) && trim((string) $validated['finder_name']) !== '' ? trim((string) $validated['finder_name']) : $report->finder_name;
+            $newData['booth_location'] = isset($validated['booth_location']) && trim((string) $validated['booth_location']) !== '' ? trim((string) $validated['booth_location']) : null;
+        } else {
+            $rewardOffered = (bool) ($validated['reward_offered'] ?? false);
+            $newData['reward_offered'] = $rewardOffered;
+            $newData['reward_details'] = $rewardOffered && isset($validated['reward_details']) && trim((string) $validated['reward_details']) !== ''
+                ? trim((string) $validated['reward_details'])
+                : null;
+        }
+
+        if ($actor instanceof User && ($actor->isPlatformSuperAdmin() || $actor->hasPermission('report.verify'))) {
+            $isConfidential = (bool) ($validated['is_confidential'] ?? false);
+            $newData['is_confidential'] = $isConfidential;
+            if ($isConfidential) {
+                $newData['is_public'] = false;
+            }
+        }
+
+        $oldValues = [];
+        $changedNewValues = [];
+        foreach ($newData as $field => $nextValue) {
+            $currentValue = $field === 'occurred_date'
+                ? $report->occurred_date?->toDateString()
+                : $report->{$field};
+
+            if ($currentValue !== $nextValue) {
+                $oldValues[$field] = $currentValue;
+                $changedNewValues[$field] = $nextValue;
+            }
+        }
+
+        $changedNewValues['audit_reason'] = $auditReason;
+
+        DB::transaction(function () use ($report, $newData, $oldValues, $changedNewValues, $actor, $request): void {
+            $report->forceFill($newData)->save();
+            $report->forceFill([
+                'search_text' => $this->searchTextBuilder->build($report->fresh()),
+            ])->save();
+
+            $translatableChanged = array_intersect(
+                array_keys($oldValues),
+                ['item_name', 'description', 'location_details', 'distinguishing_features']
+            );
+            if ($translatableChanged !== []) {
+                Translation::query()
+                    ->where('translatable_type', $report->getMorphClass())
+                    ->where('translatable_id', $report->id)
+                    ->whereIn('field', $translatableChanged)
+                    ->delete();
+            }
+
+            $this->auditService->record(
+                action: 'report.updated',
+                auditable: $report,
+                oldValues: $oldValues,
+                newValues: $changedNewValues,
+                actor: $actor,
+                organizationId: $report->custody_organization_id ?? $report->handling_organization_id ?? $actor?->organizationId(),
+                request: $request,
+            );
+        });
+
+        return redirect()
+            ->route('admin.reports.show', $report)
+            ->with('status', __('Report :ref updated and recorded in audit logs.', ['ref' => $report->reference_no]));
     }
 
     public function verify(Request $request, ItemReport $report): RedirectResponse

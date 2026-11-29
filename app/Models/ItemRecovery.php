@@ -6,6 +6,7 @@ use App\Models\Concerns\HasEncryptedRouteKey;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'item_report_id',
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ItemRecovery extends Model
 {
     use HasEncryptedRouteKey;
-    use HasEncryptedRouteKey;
+    use SoftDeletes;
 
     protected function casts(): array
     {

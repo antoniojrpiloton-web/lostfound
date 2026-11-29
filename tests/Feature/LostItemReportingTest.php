@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ItemStatus;
+use App\Enums\MembershipStatus;
 use App\Enums\ReportType;
 use App\Enums\VerificationStatus;
 use App\Models\AuditLog;
@@ -11,6 +12,8 @@ use App\Models\Category;
 use App\Models\ItemReport;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationMembership;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -170,5 +173,62 @@ class LostItemReportingTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('has_matches', false);
+    }
+
+    public function test_authorized_admin_can_encode_lost_item_directly_in_admin_panel(): void
+    {
+        $publicUser = User::factory()->create();
+        $this->actingAs($publicUser)
+            ->get(route('admin.lost.create'))
+            ->assertForbidden();
+
+        $btacOrg = Organization::query()->where('code', 'PNP-MALAY-BTAC')->firstOrFail();
+        $superAdminRole = Role::query()->where('key', 'platform_super_admin')->firstOrFail();
+        $admin = User::factory()->create();
+        OrganizationMembership::query()->create([
+            'user_id' => $admin->id,
+            'organization_id' => $btacOrg->id,
+            'role_id' => $superAdminRole->id,
+            'status' => MembershipStatus::Active,
+            'approved_at' => now(),
+        ]);
+
+        $category = Category::query()->where('slug', 'mobile-phones')->firstOrFail();
+        $balabag = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('admin.lost.create'))
+            ->assertOk()
+            ->assertSee('Register Lost Item');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.lost.precheck'), [
+                'keyword' => 'NonExistentItem999',
+            ])
+            ->assertOk()
+            ->assertJsonPath('has_matches', false);
+
+        $response = $this->actingAs($admin)->post(route('admin.lost.store'), [
+            'item_name' => 'Walk-In Lost Galaxy Phone',
+            'category_id' => $category->id,
+            'description' => 'Tourist reported losing phone along Station 2 shoreline.',
+            'occurred_date' => now()->toDateString(),
+            'barangay_id' => $balabag->id,
+            'handling_organization_id' => $btacOrg->id,
+            'owner_name' => 'Maria Santos',
+            'owner_email' => 'maria@example.com',
+            'contact_phone' => '+639175551234',
+        ]);
+
+        $report = ItemReport::query()->where('item_name', 'Walk-In Lost Galaxy Phone')->firstOrFail();
+        $response->assertRedirect(route('admin.reports.show', $report));
+
+        $this->assertSame(ReportType::Lost, $report->type);
+        $this->assertNull($report->reporter_user_id);
+        $this->assertSame($admin->id, $report->encoded_by);
+        $this->assertSame($btacOrg->id, $report->handling_organization_id);
+        $this->assertStringContainsString('Maria Santos', (string) $report->remarks);
+        $this->assertStringContainsString('maria@example.com', (string) $report->remarks);
+        $this->assertTrue(AuditLog::query()->where('action', 'report.lost_submitted')->where('auditable_id', $report->id)->exists());
     }
 }

@@ -6,6 +6,7 @@ use App\Models\Concerns\HasEncryptedRouteKey;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'claim_id',
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ClaimEvidence extends Model
 {
     use HasEncryptedRouteKey;
-    use HasEncryptedRouteKey;
+    use SoftDeletes;
 
     protected $table = 'claim_evidence';
 

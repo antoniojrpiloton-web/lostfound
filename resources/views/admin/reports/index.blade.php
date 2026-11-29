@@ -33,6 +33,9 @@
             </form>
         @endif
         @if (auth()->user()?->hasPermission('report.encode_on_behalf'))
+            <a href="{{ route('admin.lost.create') }}" class="btn btn-sm btn-outline-primary px-3">
+                <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ __('Register Lost Item') }}
+            </a>
             <a href="{{ route('admin.found.create') }}" class="btn btn-sm btn-primary px-3">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ __('Register Found Item') }}
             </a>
@@ -86,9 +89,16 @@
                     @foreach ($reports as $report)
                         <tr>
                             <td class="text-nowrap">
-                                <a href="{{ route('admin.reports.show', $report) }}" class="btn btn-sm btn-outline-primary" title="{{ __('Review') }}">
-                                    <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ __('Review') }}
-                                </a>
+                                <div class="d-inline-flex align-items-center gap-1">
+                                    <a href="{{ route('admin.reports.show', $report) }}" class="btn btn-sm btn-outline-primary" title="{{ __('Review') }}">
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>{{ __('Review') }}
+                                    </a>
+                                    @can('updateInstitutional', $report)
+                                        <a href="{{ route('admin.reports.edit', $report) }}" class="btn btn-sm btn-light border text-navy" title="{{ __('Edit Report') }}">
+                                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                        </a>
+                                    @endcan
+                                </div>
                             </td>
                             <td>
                                 <div class="fw-medium text-navy">{{ $report->item_name }}</div>

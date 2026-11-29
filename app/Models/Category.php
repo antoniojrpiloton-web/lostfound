@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable(['parent_id', 'slug', 'labels', 'is_active', 'sort_order'])]
 class Category extends Model
 {
     use HasFactory;
+    use SoftDeletes;
 
     protected function casts(): array
     {

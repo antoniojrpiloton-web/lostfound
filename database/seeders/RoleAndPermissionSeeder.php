@@ -6,11 +6,13 @@ use App\Enums\RoleScope;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Database\Seeder;
+use Spatie\Permission\PermissionRegistrar;
 
 class RoleAndPermissionSeeder extends Seeder
 {
     public function run(): void
     {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $permissions = [
             ['key' => 'public.browse', 'name' => 'Browse Public Listings', 'group' => 'public'],
             ['key' => 'report.create', 'name' => 'Submit Lost or Found Report', 'group' => 'reports'],
@@ -49,14 +51,14 @@ class RoleAndPermissionSeeder extends Seeder
             ['key' => 'audit.view', 'name' => 'View Audit Logs', 'group' => 'audit'],
         ];
 
-        $permissionIds = [];
+        $permissionModels = [];
 
         foreach ($permissions as $data) {
             $permission = Permission::query()->updateOrCreate(
                 ['key' => $data['key']],
-                ['name' => $data['name'], 'group' => $data['group']]
+                ['name' => $data['name'], 'group' => $data['group'], 'guard_name' => 'web']
             );
-            $permissionIds[$data['key']] = $permission->id;
+            $permissionModels[$data['key']] = $permission;
         }
 
         $roles = [
@@ -64,7 +66,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'name' => 'Platform Super Administrator',
                 'scope' => RoleScope::Platform,
                 'description' => 'System-wide administration across all Boracay institutions.',
-                'permissions' => array_values(array_diff(array_keys($permissionIds), ['claim.create'])),
+                'permissions' => array_values(array_diff(array_keys($permissionModels), ['claim.create'])),
             ],
             'institution_admin' => [
                 'name' => 'Institution Administrator',
@@ -147,14 +149,17 @@ class RoleAndPermissionSeeder extends Seeder
                 ['key' => $key],
                 [
                     'name' => $config['name'],
+                    'guard_name' => 'web',
                     'scope' => $config['scope'],
                     'description' => $config['description'],
                 ]
             );
 
-            $role->permissions()->sync(
-                array_map(fn (string $permKey): int => $permissionIds[$permKey], $config['permissions'])
+            $role->syncPermissions(
+                array_map(fn (string $permKey): Permission => $permissionModels[$permKey], $config['permissions'])
             );
         }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

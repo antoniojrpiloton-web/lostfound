@@ -46,4 +46,20 @@ class ItemReportPolicy
         return $report->handling_organization_id !== null
             && $user->belongsToOrganization($report->handling_organization_id);
     }
+
+    public function updateInstitutional(User $user, ItemReport $report): bool
+    {
+        if ($user->isPlatformSuperAdmin()) {
+            return true;
+        }
+
+        if (! $user->hasPermission('report.update_org')) {
+            return false;
+        }
+
+        $orgId = $user->organizationId();
+
+        return $orgId !== null
+            && ($report->handling_organization_id === $orgId || $report->custody_organization_id === $orgId);
+    }
 }

@@ -36,7 +36,7 @@
 
             <nav class="blf-sidebar-nav">
                 @php
-                    $isUsersGroupActive = request()->routeIs('admin.organizations.*', 'admin.memberships.*', 'admin.invitations.*');
+                    $isUsersGroupActive = request()->routeIs('admin.organizations.*', 'admin.memberships.*', 'admin.invitations.*', 'admin.roles.*', 'admin.permissions.*', 'admin.users.*');
                     $isMasterDataActive = request()->routeIs('admin.categories.*', 'admin.locations.*');
                     $isSystemGroupActive = request()->routeIs('admin.settings.*', 'admin.audit_logs.*', 'admin.system_health.*');
                 @endphp
@@ -47,7 +47,7 @@
                     <span class="blf-sidebar-text">{{ __('Dashboard') }}</span>
                 </a>
                 @if ($authUser?->hasPermission('report.view_org'))
-                    <a href="{{ route('admin.reports.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.reports.*', 'admin.found.*', 'admin.images.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.reports.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.reports.*', 'admin.found.*', 'admin.lost.*', 'admin.images.*') ? 'active' : '' }}">
                         <i class="bi bi-clipboard-check" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Reports') }}</span>
                     </a>
@@ -117,6 +117,20 @@
                                 <span class="blf-sidebar-text">{{ __('Staff Accounts') }}</span>
                             </a>
                         @endcan
+                        @if ($authUser?->hasPermission('organization.manage'))
+                            <a href="{{ route('admin.users.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
+                                <i class="bi bi-person-gear" aria-hidden="true"></i>
+                                <span class="blf-sidebar-text">{{ __('Users & Access') }}</span>
+                            </a>
+                            <a href="{{ route('admin.roles.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.roles.*') ? 'active' : '' }}">
+                                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                <span class="blf-sidebar-text">{{ __('Roles') }}</span>
+                            </a>
+                            <a href="{{ route('admin.permissions.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.permissions.*') ? 'active' : '' }}">
+                                <i class="bi bi-key" aria-hidden="true"></i>
+                                <span class="blf-sidebar-text">{{ __('Permissions') }}</span>
+                            </a>
+                        @endif
                         @can('viewAny', App\Models\OrganizationInvitation::class)
                             <a href="{{ route('admin.invitations.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.invitations.*') ? 'active' : '' }}">
                                 <i class="bi bi-envelope-plus" aria-hidden="true"></i>

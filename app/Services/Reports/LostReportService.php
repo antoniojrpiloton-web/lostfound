@@ -27,12 +27,21 @@ class LostReportService
         public ItemMatchingService $matchingService,
     ) {}
 
-    public function submit(User $reporter, array $data, array $photos = [], ?Request $request = null): ItemReport
-    {
-        return DB::transaction(function () use ($reporter, $data, $photos, $request): ItemReport {
+    public function submit(
+        User $reporter,
+        array $data,
+        array $photos = [],
+        ?Request $request = null,
+        bool $encodedOnBehalf = false,
+    ): ItemReport {
+        return DB::transaction(function () use ($reporter, $data, $photos, $request, $encodedOnBehalf): ItemReport {
             $barangayId = ! empty($data['barangay_id']) ? (int) $data['barangay_id'] : null;
             $locationId = ! empty($data['location_id']) ? (int) $data['location_id'] : null;
-            $handlingOrgId = $this->routingService->resolveHandlingOrganizationId($barangayId, $locationId);
+            $handlingOrgId = ! empty($data['handling_organization_id'])
+                ? (int) $data['handling_organization_id']
+                : ($encodedOnBehalf
+                    ? ($reporter->organizationId() ?? $this->routingService->resolveHandlingOrganizationId($barangayId, $locationId))
+                    : $this->routingService->resolveHandlingOrganizationId($barangayId, $locationId));
             $referenceNo = $this->referenceNumbers->next('BLF-L');
 
             $rewardOffered = (bool) ($data['reward_offered'] ?? false);
@@ -40,7 +49,7 @@ class LostReportService
             $report = ItemReport::query()->create([
                 'reference_no' => $referenceNo,
                 'type' => ReportType::Lost,
-                'reporter_user_id' => $reporter->id,
+                'reporter_user_id' => $encodedOnBehalf ? null : $reporter->id,
                 'encoded_by' => $reporter->id,
                 'handling_organization_id' => $handlingOrgId,
                 'custody_organization_id' => null,
@@ -113,14 +122,16 @@ class LostReportService
                 request: $request,
             );
 
-            $this->notifications->send(
-                recipient: $reporter,
-                eventKey: 'report.submitted',
-                title: __('Lost Report Submitted (:ref)', ['ref' => $report->reference_no]),
-                body: __('Your lost item report for ":item" has been submitted and is pending institutional verification.', ['item' => $report->item_name]),
-                actionUrl: route('reports.show_own', $report),
-                meta: ['report_id' => $report->id, 'reference_no' => $report->reference_no],
-            );
+            if (! $encodedOnBehalf) {
+                $this->notifications->send(
+                    recipient: $reporter,
+                    eventKey: 'report.submitted',
+                    title: __('Lost Report Submitted (:ref)', ['ref' => $report->reference_no]),
+                    body: __('Your lost item report for ":item" has been submitted and is pending institutional verification.', ['item' => $report->item_name]),
+                    actionUrl: route('reports.show_own', $report),
+                    meta: ['report_id' => $report->id, 'reference_no' => $report->reference_no],
+                );
+            }
 
             $this->matchingService->matchForReport($report, includePending: true);
 

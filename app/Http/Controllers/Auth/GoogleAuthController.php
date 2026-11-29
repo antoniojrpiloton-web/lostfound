@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\UserStatus;
 use App\Exceptions\GoogleAuthenticationException;
 use App\Exceptions\InvitationException;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\Auth\GoogleAuthService;
 use App\Services\Organization\InvitationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Laravel\Socialite\Facades\Socialite;
@@ -30,6 +33,19 @@ class GoogleAuthController extends Controller
         }
 
         return view('auth.login');
+    }
+
+    public function showStaffLogin(): View|RedirectResponse
+    {
+        if (Auth::check()) {
+            $user = Auth::user();
+
+            return $user instanceof User && $user->isInstitutionalUser()
+                ? redirect()->route('admin.dashboard')
+                : redirect()->route('home');
+        }
+
+        return view('auth.staff-login');
     }
 
     public function redirect(Request $request): RedirectResponse
@@ -107,6 +123,51 @@ class GoogleAuthController extends Controller
         $defaultRedirect = $user->isInstitutionalUser() ? route('admin.dashboard') : route('home');
 
         return redirect()->intended($defaultRedirect)->with('status', __('Signed in with Google.'));
+    }
+
+    public function loginWithCredentials(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $user = User::query()->where('email', $email)->first();
+
+        if (! $user instanceof User || ! $user->password || ! Hash::check($validated['password'], $user->password)) {
+            return redirect()->route('staff.login')
+                ->withInput(['email' => $validated['email']])
+                ->withErrors(['credentials' => __('Invalid email address or password.')]);
+        }
+
+        if ($user->status === UserStatus::Suspended) {
+            return redirect()->route('staff.login')
+                ->withInput(['email' => $validated['email']])
+                ->withErrors(['credentials' => __('Your account is currently suspended. Please contact system support.')]);
+        }
+
+        if (! $user->isInstitutionalUser()) {
+            return redirect()->route('staff.login')
+                ->withInput(['email' => $validated['email']])
+                ->withErrors(['credentials' => __('Public item-tracking accounts must sign in using Google.')]);
+        }
+
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        Auth::login($user, $request->boolean('remember'));
+        $request->session()->regenerate();
+
+        AuditLog::query()->create([
+            'user_id' => $user->id,
+            'action' => 'auth.login_credentials',
+            'auditable_type' => User::class,
+            'auditable_id' => $user->id,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
+
+        return redirect()->intended(route('admin.dashboard'))->with('status', __('Signed in successfully.'));
     }
 
     public function logout(Request $request, GoogleAuthService $googleAuthService): RedirectResponse

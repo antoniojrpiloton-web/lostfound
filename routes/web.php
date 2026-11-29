@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminDataTableController;
 use App\Http\Controllers\Admin\AdminDisposalController;
 use App\Http\Controllers\Admin\AdminFoundReportController;
+use App\Http\Controllers\Admin\AdminLostReportController;
 use App\Http\Controllers\Admin\AdminRecoveryController;
 use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminSystemHealthController;
@@ -17,7 +18,10 @@ use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\MatchReviewController;
 use App\Http\Controllers\Admin\MembershipController;
 use App\Http\Controllers\Admin\OrganizationController;
+use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemSettingController;
+use App\Http\Controllers\Admin\UserAccessController;
 use App\Http\Controllers\Api\ImagePrecheckController;
 use App\Http\Controllers\Api\Select2LookupController;
 use App\Http\Controllers\Api\TranslationBatchController;
@@ -73,6 +77,10 @@ Route::get('/invitations/{token}', [InvitationAcceptanceController::class, 'acce
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [GoogleAuthController::class, 'showLogin'])->name('login');
+    Route::get('/staff/login', [GoogleAuthController::class, 'showStaffLogin'])->name('staff.login');
+    Route::post('/staff/login', [GoogleAuthController::class, 'loginWithCredentials'])
+        ->middleware('throttle:10,1')
+        ->name('staff.login.attempt');
     Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])
         ->middleware('throttle:20,1')
         ->name('auth.google.redirect');
@@ -133,6 +141,8 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
         Route::post('/reports/return-all-booth-to-station', [AdminReportController::class, 'returnAllBoothToStation'])->name('reports.return_all_booth_to_station');
         Route::get('/reports/{report}', [AdminReportController::class, 'show'])->name('reports.show');
+        Route::get('/reports/{report}/edit', [AdminReportController::class, 'edit'])->name('reports.edit');
+        Route::put('/reports/{report}', [AdminReportController::class, 'update'])->name('reports.update');
         Route::patch('/reports/{report}/verify', [AdminReportController::class, 'verify'])->name('reports.verify');
         Route::patch('/reports/{report}/reject', [AdminReportController::class, 'reject'])->name('reports.reject');
         Route::patch('/reports/{report}/request-revision', [AdminReportController::class, 'requestRevision'])->name('reports.request_revision');
@@ -150,6 +160,10 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::get('/found-items/create', [AdminFoundReportController::class, 'create'])->name('found.create');
         Route::post('/found-items/precheck', [AdminFoundReportController::class, 'precheck'])->name('found.precheck');
         Route::post('/found-items', [AdminFoundReportController::class, 'store'])->name('found.store');
+
+        Route::get('/lost-items/create', [AdminLostReportController::class, 'create'])->name('lost.create');
+        Route::post('/lost-items/precheck', [AdminLostReportController::class, 'precheck'])->name('lost.precheck');
+        Route::post('/lost-items', [AdminLostReportController::class, 'store'])->name('lost.store');
     });
 
     Route::middleware('permission:image.review')->group(function (): void {
@@ -211,12 +225,40 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::get('/locations', [AdminDataTableController::class, 'locations'])->middleware('permission:location.manage')->name('locations');
         Route::get('/memberships', [AdminDataTableController::class, 'memberships'])->middleware('permission:staff.manage')->name('memberships');
         Route::get('/invitations', [AdminDataTableController::class, 'invitations'])->middleware('permission:staff.invite')->name('invitations');
+        Route::get('/roles', [AdminDataTableController::class, 'roles'])->middleware('permission:organization.manage')->name('roles');
+        Route::get('/permissions', [AdminDataTableController::class, 'permissions'])->middleware('permission:organization.manage')->name('permissions');
+        Route::get('/users', [AdminDataTableController::class, 'users'])->middleware('permission:organization.manage')->name('users');
     });
 
     Route::middleware('permission:organization.manage')->group(function (): void {
         Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index');
         Route::post('/organizations', [OrganizationController::class, 'store'])->name('organizations.store');
         Route::put('/organizations/{organization}', [OrganizationController::class, 'update'])->name('organizations.update');
+
+        Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::get('/roles/{role}', [RoleController::class, 'show'])->name('roles.show');
+        Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+        Route::get('/roles/{role}/permissions', [RoleController::class, 'permissions'])->name('roles.permissions');
+        Route::put('/roles/{role}/permissions', [RoleController::class, 'syncPermissions'])->name('roles.permissions.sync');
+        Route::patch('/roles/{role}/permissions/toggle', [RoleController::class, 'togglePermission'])->name('roles.permissions.toggle');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+
+        Route::get('/permissions', [PermissionController::class, 'index'])->name('permissions.index');
+        Route::post('/permissions', [PermissionController::class, 'store'])->name('permissions.store');
+        Route::get('/permissions/{permission}', [PermissionController::class, 'show'])->name('permissions.show');
+        Route::put('/permissions/{permission}', [PermissionController::class, 'update'])->name('permissions.update');
+        Route::delete('/permissions/{permission}', [PermissionController::class, 'destroy'])->name('permissions.destroy');
+
+        Route::get('/users', [UserAccessController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserAccessController::class, 'store'])->name('users.store');
+        Route::put('/users/{user}', [UserAccessController::class, 'updateInfo'])->name('users.update');
+        Route::patch('/users/{user}/password', [UserAccessController::class, 'updatePassword'])->name('users.password');
+        Route::delete('/users/{user}', [UserAccessController::class, 'destroy'])->name('users.destroy');
+        Route::get('/users/{user}/access', [UserAccessController::class, 'show'])->name('users.access.show');
+        Route::put('/users/{user}/access', [UserAccessController::class, 'update'])->name('users.access.update');
+        Route::patch('/users/{user}/roles/toggle', [UserAccessController::class, 'toggleRole'])->name('users.roles.toggle');
+        Route::patch('/users/{user}/permissions/toggle', [UserAccessController::class, 'togglePermission'])->name('users.permissions.toggle');
     });
 
     Route::middleware('permission:masterdata.manage')->group(function (): void {

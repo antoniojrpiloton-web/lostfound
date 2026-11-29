@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'reference_no',
@@ -31,6 +32,7 @@ class Claim extends Model
 {
     use HasEncryptedRouteKey;
     use HasFactory;
+    use SoftDeletes;
 
     protected function casts(): array
     {

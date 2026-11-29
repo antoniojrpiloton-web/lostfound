@@ -25,64 +25,66 @@
 <body class="d-flex flex-column min-vh-100">
     <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
 
-    <header class="sticky-top bg-white border-bottom" style="z-index: 1030;">
+    <header class="sticky-top blf-public-navbar shadow-sm" style="z-index: 1030;">
         <nav class="navbar navbar-expand-lg py-2" aria-label="{{ __('Primary Navigation') }}">
             <div class="container">
                 <a href="{{ route('home') }}" class="navbar-brand d-flex align-items-center gap-2 text-decoration-none me-3 flex-shrink-0">
-                    <img src="{{ asset('images/boracay-lf-logo.png') }}" alt="{{ __('Boracay Lost & Found') }}" width="38" height="38" class="flex-shrink-0" style="object-fit: contain;">
+                    <span class="bg-white rounded-2 p-1 d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0">
+                        <img src="{{ asset('images/boracay-lf-logo.png') }}" alt="{{ __('Boracay Lost & Found') }}" width="32" height="32" style="object-fit: contain;">
+                    </span>
                     <div class="lh-sm">
-                        <div class="fw-bold text-navy text-nowrap" style="font-size: 0.92rem;">{{ __('Boracay Lost & Found') }}</div>
-                        <div class="text-secondary text-nowrap d-none d-xl-block" style="font-size: 0.67rem;">{{ __('Official Island Recovery Portal') }}</div>
+                        <div class="fw-bold text-white text-nowrap" style="font-size: 0.92rem;">{{ __('Boracay Lost & Found') }}</div>
+                        <div class="text-white text-opacity-75 text-nowrap d-none d-xl-block" style="font-size: 0.67rem;">{{ __('Official Island Recovery Portal') }}</div>
                     </div>
                 </a>
 
                 <div class="d-flex align-items-center gap-2 d-lg-none">
-                    <button type="button" class="btn btn-sm btn-light border text-navy" data-open-smart-search="photo" aria-label="{{ __('Search by photo') }}">
+                    <button type="button" class="btn btn-sm blf-nav-glass-btn" data-open-smart-search="photo" aria-label="{{ __('Search by photo') }}">
                         <i class="bi bi-camera" aria-hidden="true"></i>
                     </button>
-                    <button class="navbar-toggler border px-2 py-1" type="button" data-bs-toggle="collapse" data-bs-target="#publicNavbarCollapse" aria-controls="publicNavbarCollapse" aria-expanded="false" aria-label="{{ __('Toggle navigation') }}">
-                        <i class="bi bi-list fs-5 text-navy" aria-hidden="true"></i>
+                    <button class="navbar-toggler blf-nav-glass-btn px-2 py-1" type="button" data-bs-toggle="collapse" data-bs-target="#publicNavbarCollapse" aria-controls="publicNavbarCollapse" aria-expanded="false" aria-label="{{ __('Toggle navigation') }}">
+                        <i class="bi bi-list fs-5 text-white" aria-hidden="true"></i>
                     </button>
                 </div>
 
                 <div class="collapse navbar-collapse" id="publicNavbarCollapse">
                     <ul class="navbar-nav me-auto align-items-lg-center gap-1 my-2 my-lg-0">
                         <li class="nav-item">
-                            <a href="{{ route('home') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('home') ? 'text-primary bg-light fw-semibold' : 'text-navy' }}">
+                            <a href="{{ route('home') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('home') ? 'active fw-semibold' : '' }}">
                                 {{ __('Home') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('public.items.index') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.items.*') ? 'text-primary bg-light fw-semibold' : 'text-navy' }}">
+                            <a href="{{ route('public.items.index') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.items.*') ? 'active fw-semibold' : '' }}">
                                 {{ __('Browse') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('reports.lost.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.lost.*') ? 'text-primary bg-light fw-semibold' : 'text-navy' }}">
+                            <a href="{{ route('reports.lost.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.lost.*') ? 'active fw-semibold' : '' }}">
                                 {{ __('Report Lost') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('reports.found.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.found.*') ? 'text-primary bg-light fw-semibold' : 'text-navy' }}">
+                            <a href="{{ route('reports.found.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.found.*') ? 'active fw-semibold' : '' }}">
                                 {{ __('Report Found') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('public.help') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.help') ? 'text-primary bg-light fw-semibold' : 'text-navy' }}">
+                            <a href="{{ route('public.help') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.help') ? 'active fw-semibold' : '' }}">
                                 {{ __('Help') }}
                             </a>
                         </li>
                     </ul>
 
                     <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        <button type="button" class="btn btn-sm btn-light border text-secondary d-none d-lg-inline-flex align-items-center gap-2 px-2 text-nowrap" data-open-smart-search="text" title="{{ __('Quick Search (Ctrl+K)') }}">
+                        <button type="button" class="btn btn-sm blf-nav-glass-btn d-none d-lg-inline-flex align-items-center gap-2 px-2 text-nowrap" data-open-smart-search="text" title="{{ __('Quick Search (Ctrl+K)') }}">
                             <i class="bi bi-search" aria-hidden="true"></i>
                             <span class="small d-none d-xl-inline">{{ __('Search') }}</span>
-                            <kbd class="bg-white text-secondary border px-1" style="font-size: 0.65rem;">Ctrl K</kbd>
+                            <kbd class="bg-white text-primary border-0 px-1" style="font-size: 0.65rem;">Ctrl K</kbd>
                         </button>
 
                         <div class="dropdown">
-                            <button class="btn btn-sm btn-light border text-navy dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="btn btn-sm blf-nav-glass-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-translate me-1" aria-hidden="true"></i>{{ $supportedLocales[app()->getLocale()]['short'] ?? strtoupper(app()->getLocale()) }}
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
@@ -102,7 +104,7 @@
                                 $publicRecentNotifications = $authUser->unreadNotifications()->latest()->limit(5)->get();
                             @endphp
                             <div class="dropdown">
-                                <button type="button" class="btn btn-sm btn-light border rounded-circle text-secondary d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}">
+                                <button type="button" class="btn btn-sm blf-nav-glass-btn rounded-circle d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}">
                                     <i class="bi bi-bell" aria-hidden="true"></i>
                                     @if ($publicUnreadCount > 0)
                                         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.62rem;">{{ $publicUnreadCount > 9 ? '9+' : $publicUnreadCount }}</span>
@@ -131,7 +133,7 @@
                             </div>
 
                             @if ($authUser->isInstitutionalUser())
-                                <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-outline-primary fw-medium d-inline-flex align-items-center gap-1 text-nowrap">
+                                <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-light text-primary fw-semibold d-inline-flex align-items-center gap-1 text-nowrap">
                                     <i class="bi bi-speedometer2" aria-hidden="true"></i>{{ __('Admin') }}
                                 </a>
                             @endif
@@ -180,7 +182,7 @@
                                 </ul>
                             </div>
                         @else
-                            <a href="{{ route('login') }}" class="btn btn-sm btn-primary fw-medium px-3">
+                            <a href="{{ route('login') }}" class="btn btn-sm btn-light text-primary fw-semibold px-3 shadow-sm">
                                 <i class="bi bi-google me-1" aria-hidden="true"></i>{{ __('Sign In with Google') }}
                             </a>
                         @endauth

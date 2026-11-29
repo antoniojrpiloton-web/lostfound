@@ -130,6 +130,8 @@ class SmartSearchController extends Controller
             'barangay' => $report->barangay?->name,
             'occurred_date' => $report->occurred_date?->format('M d, Y'),
             'status_label' => $adminLink ? ucfirst(str_replace('_', ' ', $report->verification_status->value)) : $report->publicStatusLabel(),
+            'reward_offered' => (bool) $report->reward_offered,
+            'reward_details' => $report->reward_details ? Str::limit((string) $report->reward_details, 40) : null,
             'score' => $score,
             'breakdown' => $breakdown,
             'image_url' => $imageUrl,

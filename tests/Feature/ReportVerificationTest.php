@@ -170,6 +170,97 @@ class ReportVerificationTest extends TestCase
         $this->assertSame('Claimed', $returned->publicStatusLabel());
     }
 
+    public function test_authorized_staff_can_edit_report_with_mandatory_audit_log_and_org_isolation(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $yapak = Organization::query()->where('code', 'LGU-YAPAK')->firstOrFail();
+
+        $balabagAdmin = $this->createUserWithRole('institution_admin', $balabag);
+        $yapakAdmin = $this->createUserWithRole('institution_admin', $yapak);
+
+        $category = Category::query()->where('slug', 'wallets-purses')->firstOrFail();
+        $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $report = ItemReport::factory()->create([
+            'item_name' => 'Old Wallet Title',
+            'description' => 'Lost near Station 2 beachfront walkway.',
+            'brand' => 'Generic',
+            'color' => 'Brown',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'handling_organization_id' => $balabag->id,
+            'reward_offered' => false,
+        ]);
+
+        $this->actingAs($yapakAdmin)
+            ->get(route('admin.reports.edit', $report))
+            ->assertForbidden();
+
+        $this->actingAs($yapakAdmin)
+            ->put(route('admin.reports.update', $report), [
+                'item_name' => 'Unauthorized Edit',
+                'category_id' => $category->id,
+                'description' => 'Should fail because different organization.',
+                'occurred_date' => now()->toDateString(),
+                'audit_reason' => 'Should not succeed',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($balabagAdmin)
+            ->put(route('admin.reports.update', $report), [
+                'item_name' => 'Updated Coach Wallet',
+                'category_id' => $category->id,
+                'description' => 'Verified black leather bifold wallet lost near Station 2.',
+                'occurred_date' => now()->toDateString(),
+            ])
+            ->assertSessionHasErrors('audit_reason');
+
+        $this->actingAs($balabagAdmin)
+            ->get(route('admin.reports.edit', $report))
+            ->assertOk()
+            ->assertSee('Why are you editing this report?')
+            ->assertDontSee('Barangay');
+
+        $this->actingAs($balabagAdmin)
+            ->put(route('admin.reports.update', $report), [
+                'item_name' => 'Updated Coach Wallet',
+                'category_id' => $category->id,
+                'description' => 'Verified black leather bifold wallet lost near Station 2.',
+                'brand' => 'Coach',
+                'color' => 'Black',
+                'occurred_date' => now()->toDateString(),
+                'reward_offered' => '1',
+                'reward_details' => 'PHP 2,500 owner reward',
+                'audit_reason' => 'Corrected brand, color, and reward details per owner call.',
+            ])
+            ->assertRedirect(route('admin.reports.show', $report));
+
+        $fresh = $report->fresh();
+        $this->assertSame('Updated Coach Wallet', $fresh->item_name);
+        $this->assertSame('Coach', $fresh->brand);
+        $this->assertSame('Black', $fresh->color);
+        $this->assertTrue($fresh->reward_offered);
+        $this->assertSame('PHP 2,500 owner reward', $fresh->reward_details);
+        $this->assertStringContainsString('updated coach wallet', (string) $fresh->search_text);
+
+        $auditLog = AuditLog::query()
+            ->where('action', 'report.updated')
+            ->where('auditable_id', $report->id)
+            ->latest('created_at')
+            ->firstOrFail();
+
+        $this->assertSame($balabagAdmin->id, $auditLog->user_id);
+        $this->assertSame('Old Wallet Title', $auditLog->old_values['item_name']);
+        $this->assertSame('Updated Coach Wallet', $auditLog->new_values['item_name']);
+        $this->assertSame('Corrected brand, color, and reward details per owner call.', $auditLog->new_values['audit_reason']);
+
+        $this->actingAs($balabagAdmin)
+            ->get(route('admin.reports.show', $report))
+            ->assertOk()
+            ->assertSee('Audit Trail')
+            ->assertSee('Corrected brand, color, and reward details per owner call.');
+    }
+
     protected function createUserWithRole(string $roleKey, ?Organization $organization = null): User
     {
         $user = User::factory()->create();
