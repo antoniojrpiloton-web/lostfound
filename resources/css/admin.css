@@ -467,6 +467,15 @@
     height: 100%;
     opacity: 0;
     cursor: pointer;
+    z-index: 2;
+}
+
+.blf-dropzone-icon,
+.blf-dropzone-title,
+.blf-dropzone-hint {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
 }
 
 .blf-dropzone-icon {

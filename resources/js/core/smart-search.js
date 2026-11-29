@@ -8,9 +8,13 @@ export function initSmartSearch() {
 
     const endpoint = modalEl.getAttribute('data-smart-search-url');
     const dialogEl = document.getElementById('blfSmartSearchDialog');
+    const contentEl = dialogEl?.querySelector('.modal-content');
     const inputView = document.getElementById('smartSearchInputView');
     const resultsHeader = document.getElementById('smartResultsHeader');
     const resultsHeadline = document.getElementById('smartResultsHeadline');
+    const uploadedPreviewCol = document.getElementById('smartUploadedPreviewCol');
+    const uploadedPreviewBar = document.getElementById('smartUploadedPreviewBar');
+    const resultsCol = document.getElementById('smartSearchResultsCol');
     const backBtn = document.getElementById('smartBackToSearchBtn');
     const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
     const textInput = document.getElementById('smartSearchInput');
@@ -22,10 +26,123 @@ export function initSmartSearch() {
     const photoInput = document.getElementById('smart_search_photo');
     const photoType = document.getElementById('smartPhotoType');
     const photoSubmitBtn = document.getElementById('smartPhotoSubmitBtn');
+    let previewObjectUrls = [];
+
+    const clearUploadedPreviews = () => {
+        while (previewObjectUrls.length > 0) {
+            URL.revokeObjectURL(previewObjectUrls.pop());
+        }
+        if (uploadedPreviewBar) {
+            uploadedPreviewBar.innerHTML = '';
+        }
+        uploadedPreviewCol?.classList.add('d-none');
+        if (resultsCol) {
+            resultsCol.className = 'col-12';
+        }
+    };
+
+    const renderUploadedPreviews = (files) => {
+        clearUploadedPreviews();
+        if (!uploadedPreviewBar || !files || files.length === 0) {
+            return;
+        }
+        const entries = Array.from(files).map((file) => {
+            const url = URL.createObjectURL(file);
+            previewObjectUrls.push(url);
+            const safeName = String(file.name || 'photo')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            return { url, safeName };
+        });
+
+        const slidesHtml = entries.map((entry, idx) => `
+            <div class="carousel-item ${idx === 0 ? 'active' : ''}">
+                <div class="d-flex align-items-center justify-content-center bg-white rounded-3 border overflow-hidden" style="height: 260px;">
+                    <img src="${entry.url}" alt="${entry.safeName}" class="w-100 h-100" style="object-fit: contain;">
+                </div>
+                <div class="mt-2 d-flex align-items-center justify-content-between gap-2 small">
+                    <span class="text-navy fw-medium text-truncate" title="${entry.safeName}">${entry.safeName}</span>
+                    <span class="text-secondary flex-shrink-0">${idx + 1} / ${entries.length}</span>
+                </div>
+            </div>
+        `).join('');
+
+        const controlsHtml = entries.length > 1
+            ? `
+                <button class="carousel-control-prev" type="button" data-bs-target="#smartUploadedCarousel" data-bs-slide="prev" style="width: 34px; height: 34px; top: 113px; left: 8px; background: rgba(15,23,42,0.65); border-radius: 50%;">
+                    <span class="carousel-control-prev-icon" aria-hidden="true" style="width: 1rem; height: 1rem;"></span>
+                    <span class="visually-hidden">Previous</span>
+                </button>
+                <button class="carousel-control-next" type="button" data-bs-target="#smartUploadedCarousel" data-bs-slide="next" style="width: 34px; height: 34px; top: 113px; right: 8px; background: rgba(15,23,42,0.65); border-radius: 50%;">
+                    <span class="carousel-control-next-icon" aria-hidden="true" style="width: 1rem; height: 1rem;"></span>
+                    <span class="visually-hidden">Next</span>
+                </button>
+            `
+            : '';
+
+        const thumbsHtml = entries.length > 1
+            ? `<div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                ${entries.map((entry, idx) => `
+                    <button type="button" class="btn p-0 border rounded-2 overflow-hidden ${idx === 0 ? 'border-primary border-2' : ''}" data-bs-target="#smartUploadedCarousel" data-bs-slide-to="${idx}" aria-label="Slide ${idx + 1}" style="width: 48px; height: 48px;">
+                        <img src="${entry.url}" alt="" class="w-100 h-100" style="object-fit: cover;">
+                    </button>
+                `).join('')}
+            </div>`
+            : '';
+
+        uploadedPreviewBar.innerHTML = `
+            <div class="card border shadow-sm" style="border-radius: 0.85rem;">
+                <div class="card-header bg-light border-bottom py-2 px-3 d-flex align-items-center justify-content-between gap-2">
+                    <span class="small fw-semibold text-navy">
+                        <i class="bi bi-images me-1 text-primary" aria-hidden="true"></i>Your Uploaded Photo${entries.length > 1 ? 's' : ''}
+                    </span>
+                    <span class="badge bg-white text-secondary border">${entries.length}</span>
+                </div>
+                <div class="card-body p-3">
+                    <div id="smartUploadedCarousel" class="carousel slide" data-bs-ride="false">
+                        <div class="carousel-inner">${slidesHtml}</div>
+                        ${controlsHtml}
+                    </div>
+                    ${thumbsHtml}
+                </div>
+            </div>
+        `;
+
+        uploadedPreviewCol?.classList.remove('d-none');
+        if (resultsCol) {
+            resultsCol.className = 'col-lg-8 col-xl-9';
+        }
+
+        const carouselEl = document.getElementById('smartUploadedCarousel');
+        if (carouselEl && entries.length > 1) {
+            carouselEl.addEventListener('slid.bs.carousel', (event) => {
+                const buttons = uploadedPreviewBar.querySelectorAll('[data-bs-slide-to]');
+                buttons.forEach((btn, idx) => {
+                    btn.classList.toggle('border-primary', idx === event.to);
+                    btn.classList.toggle('border-2', idx === event.to);
+                });
+            });
+        }
+    };
+
+    const setDialogSize = (size) => {
+        dialogEl?.classList.remove('modal-lg', 'modal-xl', 'modal-fullscreen');
+        if (size === 'fullscreen') {
+            dialogEl?.classList.add('modal-fullscreen');
+            if (contentEl) contentEl.style.borderRadius = '0';
+        } else if (size === 'xl') {
+            dialogEl?.classList.add('modal-xl');
+            if (contentEl) contentEl.style.borderRadius = '1rem';
+        } else {
+            dialogEl?.classList.add('modal-lg');
+            if (contentEl) contentEl.style.borderRadius = '1rem';
+        }
+    };
 
     const enterExpandedResultsMode = (count) => {
-        dialogEl?.classList.remove('modal-lg');
-        dialogEl?.classList.add('modal-xl');
+        setDialogSize('fullscreen');
         inputView?.classList.add('d-none');
         resultsHeader?.classList.remove('d-none');
         if (resultsHeadline) {
@@ -37,8 +154,8 @@ export function initSmartSearch() {
     };
 
     const exitExpandedResultsMode = () => {
-        dialogEl?.classList.remove('modal-xl');
-        dialogEl?.classList.add('modal-lg');
+        setDialogSize('lg');
+        clearUploadedPreviews();
         inputView?.classList.remove('d-none');
         resultsHeader?.classList.add('d-none');
         resultsEl?.classList.add('d-none');
@@ -77,14 +194,19 @@ export function initSmartSearch() {
         }
     });
 
-    const renderResults = (items, emptyText, expandMode = false) => {
+    const renderResults = (items, emptyText, expandMode = false, uploadedFiles = []) => {
         if (!resultsEl || !statusEl) return;
 
         if (!items || items.length === 0) {
-            inputView?.classList.remove('d-none');
-            resultsHeader?.classList.add('d-none');
-            dialogEl?.classList.remove('modal-xl');
-            dialogEl?.classList.add('modal-lg');
+            if (expandMode) {
+                enterExpandedResultsMode(0);
+                renderUploadedPreviews(uploadedFiles);
+            } else {
+                clearUploadedPreviews();
+                inputView?.classList.remove('d-none');
+                resultsHeader?.classList.add('d-none');
+                setDialogSize('lg');
+            }
             statusEl.textContent = '';
             resultsEl.classList.remove('d-none');
             resultsEl.innerHTML = `<div class="col-12">
@@ -101,9 +223,10 @@ export function initSmartSearch() {
 
         if (expandMode) {
             enterExpandedResultsMode(items.length);
+            renderUploadedPreviews(uploadedFiles);
         } else {
-            dialogEl?.classList.remove('modal-lg');
-            dialogEl?.classList.add('modal-xl');
+            clearUploadedPreviews();
+            setDialogSize(items.length >= 4 ? 'fullscreen' : 'xl');
             statusEl.textContent = `Found ${items.length} matching item(s):`;
         }
 
@@ -149,7 +272,7 @@ export function initSmartSearch() {
                 : `<div class="w-100 h-100 d-flex align-items-center justify-content-center text-primary opacity-50" style="background: #eff6ff;"><i class="bi bi-image fs-1" aria-hidden="true"></i></div>`;
 
             return `
-            <div class="col-md-6 col-lg-4 blf-match-card-enter" style="animation-delay: ${Math.min(idx * 70, 420)}ms;">
+            <div class="${expandMode ? 'col-sm-6 col-xl-4' : 'col-sm-6 col-lg-4 col-xl-3'} blf-match-card-enter" style="animation-delay: ${Math.min(idx * 70, 420)}ms;">
                 <div class="card h-100 border shadow-sm overflow-hidden" style="border-radius: 0.85rem;">
                     <div class="position-relative" style="height: 170px; background: #f8fbff;">
                         ${thumbHtml}
@@ -192,6 +315,8 @@ export function initSmartSearch() {
     const runTextSearch = async () => {
         const q = (textInput?.value || '').trim();
         if (q.length < 2) {
+            clearUploadedPreviews();
+            setDialogSize('lg');
             resultsEl?.classList.add('d-none');
             if (statusEl) statusEl.textContent = 'Type at least 2 characters to search across Lost & Found records.';
             return;
@@ -232,21 +357,23 @@ export function initSmartSearch() {
             return;
         }
 
+        const submittedFiles = Array.from(photoInput.files);
+
         if (photoSubmitBtn) {
             photoSubmitBtn.disabled = true;
             photoSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Scanning...';
         }
         if (statusEl) statusEl.textContent = '';
-        dialogEl?.classList.remove('modal-lg');
-        dialogEl?.classList.add('modal-xl');
+        clearUploadedPreviews();
+        setDialogSize('fullscreen');
         inputView?.classList.add('d-none');
         resultsHeader?.classList.add('d-none');
 
-        const scan = startPhotoScan(resultsEl, photoInput.files, { minDuration: 1550 });
+        const scan = startPhotoScan(resultsEl, submittedFiles, { minDuration: 1550 });
 
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const formData = new FormData();
-        Array.from(photoInput.files).forEach((file) => formData.append('photos[]', file));
+        submittedFiles.forEach((file) => formData.append('photos[]', file));
         if (photoType?.value) formData.append('type', photoType.value);
         const photoScope = document.getElementById('smartPhotoScope');
         if (photoScope?.value) formData.append('scope', photoScope.value);
@@ -264,7 +391,7 @@ export function initSmartSearch() {
                 exitExpandedResultsMode();
                 if (statusEl) statusEl.textContent = data.error;
             } else {
-                renderResults(data.items || [], 'No visually similar verified items found.', true);
+                renderResults(data.items || [], 'No visually similar verified items found.', true, submittedFiles);
             }
         } catch (_) {
             await scan.finish();

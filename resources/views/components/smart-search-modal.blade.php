@@ -123,7 +123,14 @@
                 </div>
 
                 <div id="smartSearchStatus" class="small text-secondary mb-2"></div>
-                <div id="smartSearchResults" class="row g-3 d-none"></div>
+                <div id="smartResultsLayout" class="row g-4 align-items-start">
+                    <div id="smartUploadedPreviewCol" class="col-lg-4 col-xl-3 d-none">
+                        <div id="smartUploadedPreviewBar" class="sticky-lg-top" style="top: 1rem;"></div>
+                    </div>
+                    <div id="smartSearchResultsCol" class="col-12">
+                        <div id="smartSearchResults" class="row g-3 d-none"></div>
+                    </div>
+                </div>
 
                 <div class="mt-3 pt-3 border-top">
                     <div class="blf-page-eyebrow mb-2">{{ __('Quick Actions') }}</div>

@@ -7,19 +7,31 @@ function formatBytes(bytes) {
 
 export function initDropzones() {
     document.querySelectorAll('[data-dropzone-root]').forEach((root) => {
+        if (root.dataset.dropzoneInitialized === '1') {
+            return;
+        }
+
         const area = root.querySelector('[data-dropzone-area]');
         const input = root.querySelector('[data-dropzone-input]');
         const previews = root.querySelector('[data-dropzone-previews]');
         if (!area || !input || !previews) {
             return;
         }
+        root.dataset.dropzoneInitialized = '1';
 
         const isMultiple = input.hasAttribute('multiple');
         const maxFiles = parseInt(root.getAttribute('data-max-files') || '0', 10);
+        const maxFileBytes = parseInt(root.getAttribute('data-max-bytes') || String(5 * 1024 * 1024), 10);
+        const acceptRaw = (input.getAttribute('accept') || '')
+            .split(',')
+            .map((token) => token.trim().toLowerCase())
+            .filter(Boolean);
         const validateUrl = root.getAttribute('data-validate-url') || '';
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const validationCache = new WeakMap();
+        const objectUrls = [];
         let storedFiles = [];
+        let noticeMessage = '';
 
         const escapeHtml = (value) => String(value ?? '')
             .replace(/&/g, '&amp;')
@@ -161,7 +173,54 @@ export function initDropzones() {
             `;
         };
 
+        const syncNoticeBanner = () => {
+            let notice = root.querySelector('[data-dropzone-notice]');
+            if (!noticeMessage) {
+                if (notice) notice.remove();
+                return;
+            }
+            if (!notice) {
+                notice = document.createElement('div');
+                notice.setAttribute('data-dropzone-notice', '');
+                notice.className = 'alert alert-warning py-2 px-3 small mt-2 mb-0 d-flex align-items-center justify-content-between gap-2';
+                previews.insertAdjacentElement('afterend', notice);
+            }
+            notice.innerHTML = `<span><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(noticeMessage)}</span>`;
+        };
+
+        const isAcceptedFile = (file) => {
+            if (acceptRaw.length === 0) {
+                return true;
+            }
+            const mime = (file.type || '').toLowerCase();
+            const ext = '.' + (file.name.split('.').pop() || '').toLowerCase();
+            return acceptRaw.some((rule) => {
+                if (rule.startsWith('.')) {
+                    return ext === rule;
+                }
+                if (rule.endsWith('/*')) {
+                    return mime.startsWith(rule.slice(0, -1));
+                }
+                if (rule === 'image/jpeg' && (ext === '.jpg' || ext === '.jpeg')) {
+                    return mime === 'image/jpeg' || mime === '';
+                }
+                if (rule === 'image/png' && ext === '.png') {
+                    return mime === 'image/png' || mime === '';
+                }
+                if (rule === 'image/webp' && ext === '.webp') {
+                    return mime === 'image/webp' || mime === '';
+                }
+                if (rule === 'application/pdf' && ext === '.pdf') {
+                    return mime === 'application/pdf' || mime === '';
+                }
+                return mime === rule;
+            });
+        };
+
         const renderPreviews = () => {
+            while (objectUrls.length > 0) {
+                URL.revokeObjectURL(objectUrls.pop());
+            }
             previews.innerHTML = '';
             storedFiles.forEach((file, index) => {
                 const state = validationCache.get(file);
@@ -179,7 +238,9 @@ export function initDropzones() {
                     const img = document.createElement('img');
                     img.className = 'blf-dropzone-thumb';
                     img.alt = file.name;
-                    img.src = URL.createObjectURL(file);
+                    const objectUrl = URL.createObjectURL(file);
+                    objectUrls.push(objectUrl);
+                    img.src = objectUrl;
                     item.appendChild(img);
                 } else {
                     const icon = document.createElement('div');
@@ -206,6 +267,7 @@ export function initDropzones() {
                     event.preventDefault();
                     event.stopPropagation();
                     storedFiles.splice(index, 1);
+                    noticeMessage = '';
                     syncInput();
                     renderPreviews();
                 });
@@ -214,6 +276,7 @@ export function initDropzones() {
                 previews.appendChild(item);
             });
 
+            syncNoticeBanner();
             syncQualityBanner();
         };
 
@@ -223,13 +286,39 @@ export function initDropzones() {
                 return;
             }
 
+            noticeMessage = '';
+            const accepted = [];
+            const rejectedNotes = [];
+
+            incoming.forEach((file) => {
+                if (!isAcceptedFile(file)) {
+                    rejectedNotes.push(`${file.name} has an unsupported file type.`);
+                    return;
+                }
+                if (maxFileBytes > 0 && file.size > maxFileBytes) {
+                    rejectedNotes.push(`${file.name} exceeds ${formatBytes(maxFileBytes)}.`);
+                    return;
+                }
+                const alreadyAdded = storedFiles.some(
+                    (existing) => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified
+                );
+                if (!alreadyAdded) {
+                    accepted.push(file);
+                }
+            });
+
             if (isMultiple) {
-                storedFiles = [...storedFiles, ...incoming];
+                storedFiles = [...storedFiles, ...accepted];
                 if (maxFiles > 0 && storedFiles.length > maxFiles) {
+                    rejectedNotes.push(`Only up to ${maxFiles} files can be attached.`);
                     storedFiles = storedFiles.slice(0, maxFiles);
                 }
-            } else {
-                storedFiles = [incoming[0]];
+            } else if (accepted.length > 0) {
+                storedFiles = [accepted[0]];
+            }
+
+            if (rejectedNotes.length > 0) {
+                noticeMessage = rejectedNotes.join(' ');
             }
 
             syncInput();
@@ -237,18 +326,22 @@ export function initDropzones() {
             storedFiles.forEach((file) => runLiveValidation(file));
         };
 
-        input.addEventListener('change', () => {
-            storedFiles = Array.from(input.files || []);
-            if (maxFiles > 0 && storedFiles.length > maxFiles) {
-                storedFiles = storedFiles.slice(0, maxFiles);
-                syncInput();
+        area.addEventListener('click', (event) => {
+            if (event.target !== input) {
+                input.click();
             }
-            renderPreviews();
-            storedFiles.forEach((file) => runLiveValidation(file));
+        });
+
+        input.addEventListener('change', () => {
+            if (!input.files || input.files.length === 0) {
+                return;
+            }
+            addFiles(input.files);
         });
 
         input.addEventListener('blf:sync-files', () => {
             storedFiles = Array.from(input.files || []);
+            noticeMessage = '';
             renderPreviews();
             storedFiles.forEach((file) => runLiveValidation(file));
         });

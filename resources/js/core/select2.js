@@ -5,9 +5,12 @@ window.$ = window.jQuery = jQuery;
 select2(jQuery);
 
 export function initSelect2(root = document) {
-    const selects = root.querySelectorAll('select[data-select2-url], select[data-select2="local"]');
+    const selects = root.querySelectorAll('select[data-select2-url], select[data-select2-local], select[data-select2="local"]');
 
     selects.forEach((element) => {
+        if (element.hasAttribute('data-select2')) {
+            element.removeAttribute('data-select2');
+        }
         const $el = jQuery(element);
         if ($el.hasClass('select2-hidden-accessible')) {
             return;

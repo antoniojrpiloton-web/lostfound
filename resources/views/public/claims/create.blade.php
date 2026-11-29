@@ -19,6 +19,17 @@
             </div>
 
             <div class="blf-panel-card p-4">
+                @if ($errors->any())
+                    <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+                        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ __('Please review the following before submitting:') }}</div>
+                        <ul class="mb-0 ps-3">
+                            @foreach ($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 <form method="POST" action="{{ route('claims.store', $report->reference_no) }}" enctype="multipart/form-data">
                     @csrf
 
@@ -37,7 +48,7 @@
                     @if ($myLostReports->isNotEmpty())
                         <div class="mb-3">
                             <label for="lost_report_id" class="form-label small fw-medium">{{ __('Link Your Lost Report (Optional)') }}</label>
-                            <select id="lost_report_id" name="lost_report_id" class="form-select form-select-sm" data-select2="local" data-placeholder="{{ __('Select your lost report (optional)') }}">
+                            <select id="lost_report_id" name="lost_report_id" class="form-select form-select-sm" data-select2-local="1" data-placeholder="{{ __('Select your lost report (optional)') }}">
                                 <option value=""></option>
                                 @foreach ($myLostReports as $lost)
                                     <option value="{{ $lost->id }}" @selected((string) old('lost_report_id') === (string) $lost->id)>

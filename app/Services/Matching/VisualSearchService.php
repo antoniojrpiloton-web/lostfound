@@ -414,8 +414,8 @@ class VisualSearchService
             ->sortByDesc('similarity')
             ->values();
 
-        if ($sorted->isEmpty() && $allScored !== []) {
-            $fallbackFloor = max(0.50, $minScore - 0.14);
+        if ($sorted->isEmpty() && $allScored !== [] && $modelVersion === 'php-gd-v3') {
+            $fallbackFloor = max(0.55, $minScore - 0.09);
             $fallbackSorted = collect($allScored)
                 ->filter(fn (array $entry): bool => (float) $entry['similarity'] >= $fallbackFloor)
                 ->sortByDesc('similarity')
