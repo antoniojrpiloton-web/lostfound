@@ -13,8 +13,14 @@
 
 @section('actions')
     <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#fbPublishModal">
+            <i class="bi bi-facebook me-1" aria-hidden="true"></i>{{ __('Publish to FB') }}
+        </button>
+        <a href="{{ route('admin.reports.reference_slip', $report) }}" target="_blank" class="btn btn-sm btn-light bg-white border text-navy">
+            <i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ __('Print QR Slip') }}
+        </a>
         @can('updateInstitutional', $report)
-            <a href="{{ route('admin.reports.edit', $report) }}" class="btn btn-sm btn-primary">
+            <a href="{{ route('admin.reports.edit', $report) }}" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>{{ __('Edit Report') }}
             </a>
         @endcan

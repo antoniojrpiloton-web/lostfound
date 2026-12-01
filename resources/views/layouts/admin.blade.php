@@ -56,7 +56,6 @@
                     <a href="{{ route('admin.matches.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.matches.*') ? 'active' : '' }}">
                         <i class="bi bi-cpu" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Item Matches') }}</span>
-                        <i class="bi bi-lock-fill text-secondary opacity-50 ms-auto blf-sidebar-text" style="font-size: 0.72rem;" aria-hidden="true"></i>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('claim.view_org'))
@@ -75,14 +74,12 @@
                     <a href="{{ route('admin.disposals.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.disposals.*') ? 'active' : '' }}">
                         <i class="bi bi-archive" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Disposals') }}</span>
-                        <i class="bi bi-lock-fill text-secondary opacity-50 ms-auto blf-sidebar-text" style="font-size: 0.72rem;" aria-hidden="true"></i>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('analytics.view'))
                     <a href="{{ route('admin.analytics.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.analytics.*') ? 'active' : '' }}">
                         <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Analytics') }}</span>
-                        <i class="bi bi-lock-fill text-secondary opacity-50 ms-auto blf-sidebar-text" style="font-size: 0.72rem;" aria-hidden="true"></i>
                     </a>
                 @endif
 
@@ -197,14 +194,12 @@
                             <a href="{{ route('admin.audit_logs.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.audit_logs.*') ? 'active' : '' }}">
                                 <i class="bi bi-journal-text" aria-hidden="true"></i>
                                 <span class="blf-sidebar-text">{{ __('Audit Logs') }}</span>
-                                <i class="bi bi-lock-fill text-secondary opacity-50 ms-auto blf-sidebar-text" style="font-size: 0.72rem;" aria-hidden="true"></i>
                             </a>
                         @endif
                         @can('viewAny', App\Models\SystemSetting::class)
                             <a href="{{ route('admin.system_health.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.system_health.*') ? 'active' : '' }}">
                                 <i class="bi bi-heart-pulse" aria-hidden="true"></i>
                                 <span class="blf-sidebar-text">{{ __('Health & Backups') }}</span>
-                                <i class="bi bi-lock-fill text-secondary opacity-50 ms-auto blf-sidebar-text" style="font-size: 0.72rem;" aria-hidden="true"></i>
                             </a>
                         @endcan
                     </div>

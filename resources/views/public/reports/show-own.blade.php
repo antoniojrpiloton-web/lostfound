@@ -11,6 +11,9 @@
                     <h1 class="h4 text-navy fw-bold mb-0">{{ $report->item_name }} <code class="fs-6 ms-1">{{ $report->reference_no }}</code></h1>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('reports.reference_slip_own', $report) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-qr-code me-1" aria-hidden="true"></i>{{ __('Print QR Slip') }}
+                    </a>
                     @if (in_array($report->verification_status, [App\Enums\VerificationStatus::Pending, App\Enums\VerificationStatus::NeedsRevision], true))
                         <form method="POST" action="{{ route('reports.withdraw', $report) }}" data-confirm="{{ __('Withdraw this report?') }}" data-confirm-title="{{ __('Withdraw Report') }}" data-confirm-button="{{ __('Withdraw') }}">
                             @csrf

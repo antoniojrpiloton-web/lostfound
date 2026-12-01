@@ -22,6 +22,11 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
+            @if ($user->hasPermission('analytics.view'))
+                <a href="{{ route('admin.analytics.index') }}" class="btn btn-sm btn-light bg-white border text-navy fw-medium px-3">
+                    <i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>{{ __('Analytics & Reports') }}
+                </a>
+            @endif
             @if ($user->hasPermission('report.encode_on_behalf'))
                 <a href="{{ route('admin.lost.create') }}" class="btn btn-sm btn-outline-primary fw-medium px-3">
                     <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ __('Register Lost Item') }}

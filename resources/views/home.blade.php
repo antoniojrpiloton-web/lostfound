@@ -26,6 +26,11 @@
                                         <i class="bi bi-search me-1" aria-hidden="true"></i>{{ __('Search by Keyword') }}
                                     </button>
                                 </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link small fw-medium px-3 py-2" id="homeTabPhoto" data-bs-toggle="pill" data-bs-target="#homePanePhoto" type="button" role="tab" aria-selected="false">
+                                        <i class="bi bi-camera me-1" aria-hidden="true"></i>{{ __('Search by Photo') }}
+                                    </button>
+                                </li>
                             </ul>
 
                             <div class="tab-content">

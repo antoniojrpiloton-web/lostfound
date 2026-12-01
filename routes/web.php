@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminAnalyticsController;
+use App\Http\Controllers\Admin\AdminAuditLogController;
 use App\Http\Controllers\Admin\AdminClaimController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminDataTableController;
@@ -27,7 +28,6 @@ use App\Http\Controllers\Api\Select2LookupController;
 use App\Http\Controllers\Api\TranslationBatchController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\InvitationAcceptanceController;
-use App\Http\Controllers\MilestoneStubController;
 use App\Http\Controllers\Public\FoundReportController;
 use App\Http\Controllers\Public\LostReportController;
 use App\Http\Controllers\Public\MyReportsController;
@@ -173,7 +173,7 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
     });
 
     Route::middleware('permission:match.view')->group(function (): void {
-        Route::get('/matches', [MilestoneStubController::class, 'upcoming'])->name('matches.index');
+        Route::get('/matches', [MatchReviewController::class, 'index'])->name('matches.index');
         Route::post('/matches/scan', [MatchReviewController::class, 'scan'])->name('matches.scan');
         Route::patch('/matches/{match}', [MatchReviewController::class, 'decide'])->name('matches.decide');
     });
@@ -195,7 +195,7 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
     });
 
     Route::middleware('permission:disposal.view')->group(function (): void {
-        Route::get('/disposals', [MilestoneStubController::class, 'upcoming'])->name('disposals.index');
+        Route::get('/disposals', [AdminDisposalController::class, 'index'])->name('disposals.index');
         Route::post('/disposals/scan', [AdminDisposalController::class, 'scan'])->name('disposals.scan');
         Route::get('/disposals/{disposal}', [AdminDisposalController::class, 'show'])->name('disposals.show');
         Route::get('/disposals/{disposal}/documents/{document}', [AdminDisposalController::class, 'downloadDocument'])->name('disposals.document');
@@ -206,10 +206,10 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
     });
 
     Route::middleware('permission:analytics.view')->group(function (): void {
-        Route::get('/analytics', [MilestoneStubController::class, 'upcoming'])->name('analytics.index');
+        Route::get('/analytics', [AdminAnalyticsController::class, 'index'])->name('analytics.index');
         Route::get('/analytics/export/csv', [AdminAnalyticsController::class, 'exportCsv'])->name('analytics.export.csv');
         Route::get('/analytics/export/pdf', [AdminAnalyticsController::class, 'exportPdf'])->name('analytics.export.pdf');
-        Route::get('/audit-logs', [MilestoneStubController::class, 'upcoming'])->name('audit_logs.index');
+        Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit_logs.index');
     });
 
     Route::prefix('datatables')->name('datatables.')->group(function (): void {
@@ -280,7 +280,7 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
     Route::middleware('permission:settings.manage')->group(function (): void {
         Route::get('/settings', [SystemSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings/{setting}', [SystemSettingController::class, 'update'])->name('settings.update');
-        Route::get('/system-health', [MilestoneStubController::class, 'upcoming'])->name('system_health.index');
+        Route::get('/system-health', [AdminSystemHealthController::class, 'index'])->name('system_health.index');
         Route::post('/system-health/backup', [AdminSystemHealthController::class, 'runBackup'])->name('system_health.backup');
         Route::get('/system-health/backup/{filename}', [AdminSystemHealthController::class, 'downloadBackup'])->name('system_health.backup.download');
     });
