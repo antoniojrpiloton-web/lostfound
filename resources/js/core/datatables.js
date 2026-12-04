@@ -91,13 +91,67 @@ export function initDataTables() {
         });
 
         if (filterForm) {
+            const resetBtn = filterForm.querySelector('[data-filter-reset]');
+            const syncResetState = () => {
+                if (!resetBtn) {
+                    return;
+                }
+                const hasActive = Array.from(filterForm.querySelectorAll('select, input[type="date"], input[type="search"], input[type="text"]'))
+                    .some((el) => String(el.value || '').trim() !== '');
+                resetBtn.classList.toggle('d-none', !hasActive);
+            };
+
+            syncResetState();
+
             filterForm.addEventListener('submit', (event) => {
                 event.preventDefault();
+                syncResetState();
                 dt.ajax.reload();
             });
-            filterForm.querySelectorAll('select').forEach((sel) => {
-                sel.addEventListener('change', () => dt.ajax.reload());
+
+            filterForm.querySelectorAll('select, input[type="date"]').forEach((control) => {
+                control.addEventListener('change', () => {
+                    syncResetState();
+                    dt.ajax.reload();
+                });
+            });
+
+            resetBtn?.addEventListener('click', () => {
+                filterForm.querySelectorAll('select, input[type="date"], input[type="search"], input[type="text"]').forEach((control) => {
+                    control.value = '';
+                });
+                syncResetState();
+                dt.ajax.reload();
             });
         }
+    });
+
+    document.querySelectorAll('a[data-export-filter]').forEach((linkEl) => {
+        if (linkEl.dataset.exportBound === '1') {
+            return;
+        }
+        linkEl.dataset.exportBound = '1';
+
+        const baseHref = linkEl.getAttribute('href') || '';
+        const selector = linkEl.getAttribute('data-export-filter');
+        const syncExportHref = () => {
+            const form = selector ? document.querySelector(selector) : null;
+            if (!form || !baseHref) {
+                return;
+            }
+            const urlObj = new URL(baseHref, window.location.origin);
+            urlObj.search = '';
+            const fd = new FormData(form);
+            fd.forEach((value, key) => {
+                const str = String(value || '').trim();
+                if (str !== '') {
+                    urlObj.searchParams.set(key, str);
+                }
+            });
+            linkEl.setAttribute('href', urlObj.pathname + urlObj.search);
+        };
+
+        linkEl.addEventListener('click', syncExportHref);
+        linkEl.addEventListener('mousedown', syncExportHref);
     });
 }

@@ -112,6 +112,84 @@ class AnalyticsAndReportsTest extends TestCase
         $this->assertNotEmpty($pdfResponse->getContent());
     }
 
+    public function test_admin_masterlists_support_filtered_csv_and_pdf_exports_with_permission_checks(): void
+    {
+        $orgA = Organization::factory()->create(['name' => 'Barangay Balabag Desk']);
+        $orgB = Organization::factory()->create(['name' => 'Barangay Yapak Desk']);
+        $barangay = Barangay::factory()->create(['name' => 'Balabag']);
+        $electronics = Category::factory()->create(['slug' => 'electronics']);
+        $otherCat = Category::factory()->create(['slug' => 'eyewear']);
+
+        $adminA = $this->createOrgUser($orgA, 'institution_admin');
+        $staffA = $this->createOrgUser($orgA, 'institution_staff');
+
+        ItemReport::factory()->create([
+            'reference_no' => 'BLF-F-2026-000501',
+            'type' => ReportType::Found,
+            'item_name' => 'Nov Match Camera',
+            'category_id' => $electronics->id,
+            'barangay_id' => $barangay->id,
+            'handling_organization_id' => $orgA->id,
+            'custody_organization_id' => $orgA->id,
+            'occurred_date' => '2026-11-15',
+        ]);
+
+        ItemReport::factory()->create([
+            'reference_no' => 'BLF-F-2026-000502',
+            'type' => ReportType::Found,
+            'item_name' => 'Wrong Category Glasses',
+            'category_id' => $otherCat->id,
+            'barangay_id' => $barangay->id,
+            'handling_organization_id' => $orgA->id,
+            'custody_organization_id' => $orgA->id,
+            'occurred_date' => '2026-11-15',
+        ]);
+
+        ItemReport::factory()->create([
+            'reference_no' => 'BLF-F-2026-000503',
+            'type' => ReportType::Found,
+            'item_name' => 'Org B Hidden Camera',
+            'category_id' => $electronics->id,
+            'barangay_id' => $barangay->id,
+            'handling_organization_id' => $orgB->id,
+            'custody_organization_id' => $orgB->id,
+            'occurred_date' => '2026-11-15',
+        ]);
+
+        $this->actingAs($staffA)
+            ->get(route('admin.exports.download', ['dataset' => 'reports', 'format' => 'csv']))
+            ->assertForbidden();
+
+        $csvRes = $this->actingAs($adminA)
+            ->get(route('admin.exports.download', [
+                'dataset' => 'reports',
+                'format' => 'csv',
+                'category_id' => $electronics->id,
+                'date_from' => '2026-11-10',
+                'date_to' => '2026-11-20',
+            ]))
+            ->assertOk();
+
+        $csv = $csvRes->streamedContent();
+        $this->assertStringContainsString('BLF-F-2026-000501', $csv);
+        $this->assertStringNotContainsString('BLF-F-2026-000502', $csv);
+        $this->assertStringNotContainsString('BLF-F-2026-000503', $csv);
+
+        foreach (['reports', 'matches', 'claims', 'recoveries', 'disposals', 'audit_logs'] as $dataset) {
+            $pdfRes = $this->actingAs($adminA)
+                ->get(route('admin.exports.download', [
+                    'dataset' => $dataset,
+                    'format' => 'pdf',
+                    'date_from' => '2026-11-10',
+                    'date_to' => '2026-11-20',
+                ]))
+                ->assertOk();
+
+            $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
+            $this->assertNotEmpty($pdfRes->getContent());
+        }
+    }
+
     protected function createOrgUser(Organization $org, string $roleKey): User
     {
         $user = User::factory()->create();

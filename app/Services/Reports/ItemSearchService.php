@@ -16,6 +16,7 @@ class ItemSearchService
     {
         $query = ItemReport::query()
             ->publiclyVisible()
+            ->whereNotIn('item_status', [ItemStatus::Returned->value, ItemStatus::Resolved->value])
             ->with(['category.parent', 'barangay', 'location', 'handlingOrganization', 'custodyOrganization', 'images']);
 
         $rawKeyword = trim((string) ($filters['q'] ?? ''));
@@ -66,7 +67,6 @@ class ItemSearchService
                 'lost' => $query->where('type', ReportType::Lost)->where('item_status', ItemStatus::Open),
                 'found' => $query->where('type', ReportType::Found)->where('item_status', ItemStatus::InCustody),
                 'claim_pending' => $query->where('type', ReportType::Found)->where('item_status', ItemStatus::ClaimPending),
-                'claimed' => $query->whereIn('item_status', [ItemStatus::Returned->value, ItemStatus::Resolved->value]),
                 default => null,
             };
         }

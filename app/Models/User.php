@@ -2,19 +2,38 @@
 
 namespace App\Models;
 
+use App\Enums\IdentityVerificationStatus;
 use App\Enums\MembershipStatus;
 use App\Enums\RoleScope;
 use App\Enums\UserStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['google_id', 'name', 'email', 'avatar_url', 'locale', 'status', 'last_login_at', 'password'])]
+#[Fillable([
+    'google_id',
+    'name',
+    'email',
+    'avatar_url',
+    'locale',
+    'status',
+    'identity_verification_status',
+    'identity_id_type',
+    'identity_id_number_last4',
+    'identity_document_path',
+    'identity_submitted_at',
+    'identity_verified_by',
+    'identity_verified_at',
+    'identity_rejection_reason',
+    'last_login_at',
+    'password',
+])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -34,6 +53,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'status' => UserStatus::class,
+            'identity_verification_status' => IdentityVerificationStatus::class,
+            'identity_submitted_at' => 'datetime',
+            'identity_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -174,6 +196,21 @@ class User extends Authenticatable
     public function notificationDeliveries(): HasMany
     {
         return $this->hasMany(NotificationDelivery::class);
+    }
+
+    public function hasVerifiedIdentity(): bool
+    {
+        return $this->identity_verification_status === IdentityVerificationStatus::Verified;
+    }
+
+    public function identityVerifier(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'identity_verified_by');
+    }
+
+    public function verificationAttempts(): HasMany
+    {
+        return $this->hasMany(VerificationAttempt::class);
     }
 
     public function auditLogs(): HasMany

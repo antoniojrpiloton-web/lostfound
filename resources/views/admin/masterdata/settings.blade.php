@@ -29,7 +29,14 @@
                                 <td class="fw-medium text-navy" style="width: 38%;"><code>{{ $setting->key }}</code></td>
                                 <td>
                                     @if ($isBool)
-                                        <form method="POST" action="{{ route('admin.settings.update', $setting) }}" class="d-flex align-items-center justify-content-between gap-2 m-0">
+                                        <form
+                                            method="POST"
+                                            action="{{ route('admin.settings.update', $setting) }}"
+                                            class="d-flex align-items-center justify-content-between gap-2 m-0"
+                                            data-setting-form="boolean"
+                                            data-enabled-label="{{ __('Enabled') }}"
+                                            data-disabled-label="{{ __('Disabled') }}"
+                                        >
                                             @csrf
                                             @method('PUT')
                                             <input type="hidden" name="value" value="0">
@@ -42,20 +49,31 @@
                                                     value="1"
                                                     class="form-check-input"
                                                     aria-label="{{ $setting->key }}"
+                                                    data-setting-toggle
                                                     @checked($boolVal)
-                                                    onchange="this.form.submit()"
                                                 >
-                                                <label class="form-check-label small fw-medium {{ $boolVal ? 'text-primary' : 'text-secondary' }}" for="setting_{{ $setting->id }}">
+                                                <label
+                                                    class="form-check-label small fw-medium {{ $boolVal ? 'text-primary' : 'text-secondary' }}"
+                                                    for="setting_{{ $setting->id }}"
+                                                    data-setting-toggle-label
+                                                >
                                                     {{ $boolVal ? __('Enabled') : __('Disabled') }}
                                                 </label>
                                             </div>
+                                            <span class="small text-secondary" data-setting-status aria-live="polite"></span>
                                         </form>
                                     @else
-                                        <form method="POST" action="{{ route('admin.settings.update', $setting) }}" class="d-flex align-items-center gap-2 m-0">
+                                        <form
+                                            method="POST"
+                                            action="{{ route('admin.settings.update', $setting) }}"
+                                            class="d-flex align-items-center gap-2 m-0"
+                                            data-setting-form="scalar"
+                                        >
                                             @csrf
                                             @method('PUT')
-                                            <input type="text" name="value" value="{{ $displayVal }}" class="form-control form-control-sm" aria-label="{{ $setting->key }}">
-                                            <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0">{{ __('Save') }}</button>
+                                            <input type="text" name="value" value="{{ $displayVal }}" class="form-control form-control-sm" aria-label="{{ $setting->key }}" data-setting-input>
+                                            <span class="small text-secondary text-nowrap" data-setting-status aria-live="polite"></span>
+                                            <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0" data-setting-submit>{{ __('Save') }}</button>
                                         </form>
                                     @endif
                                 </td>

@@ -1,6 +1,7 @@
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 
 from app.config import settings
+from app.detector import detect_objects_in_bytes
 from app.validator import extract_image_embedding, validate_image_bytes
 
 app = FastAPI(title="Boracay Lost and Found Image Validation Service", version=settings.service_version)
@@ -14,6 +15,8 @@ def health() -> dict[str, object]:
         "status": "ok",
         "service_version": settings.service_version,
         "clip_enabled": settings.enable_clip,
+        "yolo_enabled": settings.enable_yolo,
+        "yolo_model": settings.yolo_model_name,
     }
 
 
@@ -60,3 +63,19 @@ async def embed(
         raise HTTPException(status_code=422, detail="Image payload is empty or exceeds maximum allowed size.")
 
     return extract_image_embedding(raw_bytes, settings)
+
+
+@app.post("/v1/detect")
+async def detect(
+    image: UploadFile = File(...),
+    confidence: float | None = Form(default=None),
+    x_service_token: str | None = Header(default=None),
+) -> dict[str, object]:
+    if x_service_token != settings.service_token:
+        raise HTTPException(status_code=401, detail="Invalid service token.")
+
+    raw_bytes = await image.read()
+    if len(raw_bytes) == 0 or len(raw_bytes) > MAX_BYTES:
+        raise HTTPException(status_code=422, detail="Image payload is empty or exceeds maximum allowed size.")
+
+    return detect_objects_in_bytes(raw_bytes, settings, confidence)

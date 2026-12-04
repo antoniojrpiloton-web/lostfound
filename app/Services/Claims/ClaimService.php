@@ -5,16 +5,16 @@ namespace App\Services\Claims;
 use App\Enums\ClaimStatus;
 use App\Enums\CustodyStage;
 use App\Enums\ItemStatus;
-use App\Enums\ReportType;
 use App\Enums\StatusDimension;
-use App\Enums\VerificationStatus;
 use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Models\ClaimHistory;
 use App\Models\ItemReport;
 use App\Models\ReportStatusHistory;
 use App\Models\User;
+use App\Models\VerificationAttempt;
 use App\Services\Audit\AuditService;
+use App\Services\MasterData\MasterDataCacheService;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Reports\ReferenceNumberService;
 use Illuminate\Http\Request;
@@ -37,19 +37,47 @@ class ClaimService
         public ReferenceNumberService $referenceNumbers,
         public AuditService $auditService,
         public NotificationDispatcher $notifications,
+        public MasterDataCacheService $masterData,
     ) {}
+
+    public function maxVerificationAttempts(): int
+    {
+        return max(1, (int) $this->masterData->setting('claims.max_verification_attempts', 3));
+    }
+
+    public function requireVerifiedUserForClaim(): bool
+    {
+        return (bool) $this->masterData->setting('claims.require_verified_user', true);
+    }
+
+    public function attemptsUsedForItem(User $claimant, ItemReport $foundReport): int
+    {
+        return Claim::query()
+            ->where('item_report_id', $foundReport->id)
+            ->where('claimant_user_id', $claimant->id)
+            ->count();
+    }
+
+    public function remainingVerificationAttempts(User $claimant, ItemReport $foundReport): int
+    {
+        return max(0, $this->maxVerificationAttempts() - $this->attemptsUsedForItem($claimant, $foundReport));
+    }
 
     public function isReportClaimable(ItemReport $report): bool
     {
-        return $report->type === ReportType::Found
-            && $report->verification_status === VerificationStatus::Verified
-            && in_array($report->item_status, [ItemStatus::AwaitingTurnover, ItemStatus::InCustody, ItemStatus::ClaimPending], true);
+        return $report->isClaimable();
     }
 
     public function submit(User $claimant, ItemReport $foundReport, array $data, array $evidenceFiles = [], ?Request $request = null): Claim
     {
         if (! $this->isReportClaimable($foundReport)) {
             throw new RuntimeException(__('This item is not currently eligible for ownership claims.'));
+        }
+
+        $claimant->refresh();
+
+        if ($this->requireVerifiedUserForClaim() && ! $claimant->hasVerifiedIdentity()) {
+            throw new RuntimeException(__('Identity verification is required before submitting a claim. Please upload your Valid ID for verification first.'));
         }
 
         $duplicateActive = Claim::query()
@@ -62,8 +90,21 @@ class ClaimService
             throw new RuntimeException(__('You already have an active claim for this found item.'));
         }
 
-        return DB::transaction(function () use ($claimant, $foundReport, $data, $evidenceFiles, $request): Claim {
+        $attemptsUsed = $this->attemptsUsedForItem($claimant, $foundReport);
+        $maxAttempts = $this->maxVerificationAttempts();
+        if ($attemptsUsed >= $maxAttempts) {
+            throw new RuntimeException(__('You have reached the maximum limit of :max verification attempts for this item.', ['max' => $maxAttempts]));
+        }
+
+        return DB::transaction(function () use ($claimant, $foundReport, $data, $evidenceFiles, $request, $attemptsUsed): Claim {
             $referenceNo = $this->referenceNumbers->next('BLF-C');
+            $attemptNumber = $attemptsUsed + 1;
+
+            $initialChecklist = [
+                'identity_verified' => $claimant->hasVerifiedIdentity(),
+                'evidence_attached' => count($evidenceFiles) > 0,
+                'lost_report_linked' => ! empty($data['lost_report_id']),
+            ];
 
             $claim = Claim::query()->create([
                 'reference_no' => $referenceNo,
@@ -72,7 +113,11 @@ class ClaimService
                 'claimant_user_id' => $claimant->id,
                 'ownership_description' => $data['ownership_description'],
                 'distinguishing_details' => $data['distinguishing_details'],
+                'contact_phone_enc' => ! empty($data['contact_phone']) ? trim((string) $data['contact_phone']) : null,
+                'alternate_contact_enc' => ! empty($data['alternate_contact']) ? trim((string) $data['alternate_contact']) : null,
                 'status' => ClaimStatus::Submitted,
+                'attempt_number' => $attemptNumber,
+                'verification_checklist' => $initialChecklist,
                 'submitted_at' => now(),
             ]);
 
@@ -80,16 +125,17 @@ class ClaimService
                 $this->storeEvidence($claim, $file, $data['evidence_description'] ?? null);
             }
 
-            if ($foundReport->item_status === ItemStatus::InCustody) {
+            if (in_array($foundReport->item_status, [ItemStatus::InCustody, ItemStatus::DisposalPending], true)) {
+                $fromStatus = $foundReport->item_status->value;
                 $foundReport->forceFill(['item_status' => ItemStatus::ClaimPending])->save();
 
                 ReportStatusHistory::query()->create([
                     'item_report_id' => $foundReport->id,
                     'dimension' => StatusDimension::Item,
-                    'from_status' => ItemStatus::InCustody->value,
+                    'from_status' => $fromStatus,
                     'to_status' => ItemStatus::ClaimPending->value,
                     'changed_by' => $claimant->id,
-                    'remarks' => __('Ownership claim :ref submitted.', ['ref' => $referenceNo]),
+                    'remarks' => __('Ownership claim :ref submitted (Attempt :n).', ['ref' => $referenceNo, 'n' => $attemptNumber]),
                     'related_type' => Claim::class,
                     'related_id' => $claim->id,
                 ]);
@@ -101,8 +147,24 @@ class ClaimService
                 'from_status' => null,
                 'to_status' => ClaimStatus::Submitted->value,
                 'changed_by' => $claimant->id,
-                'remarks' => __('Claim submitted for institutional review.'),
+                'remarks' => __('Claim submitted for institutional review (Attempt :n of :max).', [
+                    'n' => $attemptNumber,
+                    'max' => $this->maxVerificationAttempts(),
+                ]),
             ]);
+
+            $this->logVerificationAttempt(
+                claim: $claim,
+                action: 'claim_submitted',
+                status: ClaimStatus::Submitted->value,
+                verifier: null,
+                checklist: $initialChecklist,
+                score: null,
+                remarks: __('Claim submitted by claimant (Attempt :n of :max).', [
+                    'n' => $attemptNumber,
+                    'max' => $this->maxVerificationAttempts(),
+                ]),
+            );
 
             $this->auditService->record(
                 action: 'claim.submitted',
@@ -140,7 +202,19 @@ class ClaimService
             throw new RuntimeException(__('Additional information can only be requested on submitted or under-review claims.'));
         }
 
-        return $this->transition($claim, ClaimStatus::InfoRequested, 'info_requested', $actor, $remarks, $request);
+        $updated = $this->transition($claim, ClaimStatus::InfoRequested, 'info_requested', $actor, $remarks, $request);
+
+        $this->logVerificationAttempt(
+            claim: $updated,
+            action: 'info_requested',
+            status: ClaimStatus::InfoRequested->value,
+            verifier: $actor,
+            checklist: $updated->verification_checklist ?? [],
+            score: $updated->verification_score,
+            remarks: $remarks,
+        );
+
+        return $updated;
     }
 
     public function respondToInfoRequest(Claim $claim, User $claimant, string $details, array $evidenceFiles = [], ?Request $request = null): Claim
@@ -157,7 +231,19 @@ class ClaimService
                 $this->storeEvidence($claim, $file, __('Additional information response'));
             }
 
-            return $this->transition($claim, ClaimStatus::UnderReview, 'info_provided', $claimant, $details, $request);
+            $updated = $this->transition($claim, ClaimStatus::UnderReview, 'info_provided', $claimant, $details, $request);
+
+            $this->logVerificationAttempt(
+                claim: $updated,
+                action: 'info_provided',
+                status: ClaimStatus::UnderReview->value,
+                verifier: null,
+                checklist: $updated->verification_checklist ?? [],
+                score: $updated->verification_score,
+                remarks: $details,
+            );
+
+            return $updated;
         });
     }
 
@@ -169,6 +255,7 @@ class ClaimService
         ?Request $request = null,
         ?string $pickupMode = null,
         ?string $pickupLocation = null,
+        array $checklist = [],
     ): Claim {
         if ($claim->claimant_user_id === $actor->id) {
             throw new RuntimeException(__('You cannot approve your own claim.'));
@@ -178,7 +265,7 @@ class ClaimService
             throw new RuntimeException(__('This claim cannot be approved in its current state.'));
         }
 
-        return DB::transaction(function () use ($claim, $actor, $turnoverScheduledAt, $remarks, $request, $pickupMode, $pickupLocation): Claim {
+        return DB::transaction(function () use ($claim, $actor, $turnoverScheduledAt, $remarks, $request, $pickupMode, $pickupLocation, $checklist): Claim {
             $alreadyApproved = Claim::query()
                 ->where('item_report_id', $claim->item_report_id)
                 ->whereKeyNot($claim->id)
@@ -197,6 +284,8 @@ class ClaimService
                 ? trim($pickupLocation)
                 : null;
 
+            [$normalizedChecklist, $score] = $this->evaluateChecklist($claim, $checklist, defaultAllPassedOnApprove: true);
+
             $from = $claim->status->value;
             $claim->forceFill([
                 'status' => ClaimStatus::Approved,
@@ -206,6 +295,8 @@ class ClaimService
                 'decided_by' => $actor->id,
                 'decided_at' => now(),
                 'decision_remarks' => $remarks,
+                'verification_checklist' => $normalizedChecklist,
+                'verification_score' => $score,
             ])->save();
 
             $foundReport = $claim->itemReport()->first();
@@ -228,6 +319,16 @@ class ClaimService
                 'changed_by' => $actor->id,
                 'remarks' => trim(($remarks ? $remarks.' ' : '').$pickupNote),
             ]);
+
+            $this->logVerificationAttempt(
+                claim: $claim,
+                action: 'approved',
+                status: ClaimStatus::Approved->value,
+                verifier: $actor,
+                checklist: $normalizedChecklist,
+                score: $score,
+                remarks: trim(($remarks ? $remarks.' ' : '').$pickupNote),
+            );
 
             $this->auditService->record(
                 action: 'claim.approved',
@@ -261,23 +362,27 @@ class ClaimService
         });
     }
 
-    public function reject(Claim $claim, User $actor, string $remarks, ?Request $request = null): Claim
+    public function reject(Claim $claim, User $actor, string $remarks, ?Request $request = null, array $checklist = []): Claim
     {
         if ($claim->claimant_user_id === $actor->id) {
             throw new RuntimeException(__('You cannot decide your own claim.'));
         }
 
-        if (! in_array($claim->status, self::ACTIVE_STATUSES, true)) {
+        if (! in_array($claim->status?->value, self::ACTIVE_STATUSES, true)) {
             throw new RuntimeException(__('Only active claims can be rejected.'));
         }
 
-        return DB::transaction(function () use ($claim, $actor, $remarks, $request): Claim {
+        return DB::transaction(function () use ($claim, $actor, $remarks, $request, $checklist): Claim {
+            [$normalizedChecklist, $score] = $this->evaluateChecklist($claim, $checklist, defaultAllPassedOnApprove: false);
+
             $from = $claim->status->value;
             $claim->forceFill([
                 'status' => ClaimStatus::Rejected,
                 'decided_by' => $actor->id,
                 'decided_at' => now(),
                 'decision_remarks' => $remarks,
+                'verification_checklist' => $normalizedChecklist,
+                'verification_score' => $score,
             ])->save();
 
             ClaimHistory::query()->create([
@@ -288,6 +393,16 @@ class ClaimService
                 'changed_by' => $actor->id,
                 'remarks' => $remarks,
             ]);
+
+            $this->logVerificationAttempt(
+                claim: $claim,
+                action: 'rejected',
+                status: ClaimStatus::Rejected->value,
+                verifier: $actor,
+                checklist: $normalizedChecklist,
+                score: $score,
+                remarks: $remarks,
+            );
 
             $this->revertItemIfNoActiveClaims($claim, $actor);
 
@@ -322,10 +437,86 @@ class ClaimService
 
         return DB::transaction(function () use ($claim, $claimant, $remarks, $request): Claim {
             $updated = $this->transition($claim, ClaimStatus::Withdrawn, 'withdrawn', $claimant, $remarks ?: __('Claim withdrawn by claimant.'), $request);
+            $this->logVerificationAttempt(
+                claim: $updated,
+                action: 'withdrawn',
+                status: ClaimStatus::Withdrawn->value,
+                verifier: null,
+                checklist: $updated->verification_checklist ?? [],
+                score: $updated->verification_score,
+                remarks: $remarks ?: __('Claim withdrawn by claimant.'),
+            );
             $this->revertItemIfNoActiveClaims($updated, $claimant);
 
             return $updated;
         });
+    }
+
+    /**
+     * Evaluate structured verification checklist items and compute a 0-100 score.
+     *
+     * @return array{0: array<string, bool>, 1: int}
+     */
+    protected function evaluateChecklist(Claim $claim, array $input, bool $defaultAllPassedOnApprove): array
+    {
+        $claim->loadMissing(['claimant', 'evidence']);
+        $keys = [
+            'identity_verified',
+            'ownership_match',
+            'distinguishing_match',
+            'evidence_verified',
+        ];
+
+        $hasExplicitChecklist = false;
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $input)) {
+                $hasExplicitChecklist = true;
+                break;
+            }
+        }
+
+        if ($hasExplicitChecklist) {
+            $checklist = [];
+            foreach ($keys as $key) {
+                $checklist[$key] = filter_var($input[$key] ?? false, FILTER_VALIDATE_BOOLEAN);
+            }
+        } else {
+            $checklist = [
+                'identity_verified' => $claim->claimant?->hasVerifiedIdentity() ?? false,
+                'ownership_match' => $defaultAllPassedOnApprove,
+                'distinguishing_match' => $defaultAllPassedOnApprove,
+                'evidence_verified' => $defaultAllPassedOnApprove || $claim->evidence->isNotEmpty(),
+            ];
+        }
+
+        $passedCount = count(array_filter($checklist));
+        $score = (int) round(($passedCount / count($keys)) * 100);
+
+        return [$checklist, $score];
+    }
+
+    protected function logVerificationAttempt(
+        Claim $claim,
+        string $action,
+        string $status,
+        ?User $verifier,
+        array $checklist = [],
+        ?int $score = null,
+        ?string $remarks = null,
+    ): VerificationAttempt {
+        return VerificationAttempt::query()->create([
+            'claim_id' => $claim->id,
+            'item_report_id' => $claim->item_report_id,
+            'user_id' => $claim->claimant_user_id,
+            'attempt_number' => max(1, (int) ($claim->attempt_number ?: 1)),
+            'action' => $action,
+            'status' => $status,
+            'checklist' => $checklist,
+            'score' => $score,
+            'verified_by' => $verifier?->id,
+            'remarks' => $remarks,
+            'attempted_at' => now(),
+        ]);
     }
 
     protected function transition(

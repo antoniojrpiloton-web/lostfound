@@ -73,6 +73,63 @@ class ImageValidationClient
         }
     }
 
+    public function detectObjects(UploadedFile $file, ?float $confidence = null): array
+    {
+        $yoloEnabled = (bool) $this->masterData->setting('detection.yolo_enabled', false);
+        if (! $yoloEnabled) {
+            return [
+                'available' => false,
+                'reason' => __('YOLO object detection is currently disabled in System Settings.'),
+                'detections' => [],
+            ];
+        }
+
+        $url = rtrim((string) config('services.image_validator.url'), '/').'/v1/detect';
+        $token = (string) config('services.image_validator.token');
+        $timeout = (int) config('services.image_validator.timeout', 15);
+        $conf = $confidence ?? (float) $this->masterData->setting('detection.yolo_confidence_threshold', 0.25);
+
+        try {
+            $response = Http::timeout(max($timeout, 15))
+                ->withHeaders(['X-Service-Token' => $token])
+                ->attach('image', (string) $file->get(), $file->getClientOriginalName() ?: 'capture.jpg')
+                ->post($url, [
+                    'confidence' => (string) $conf,
+                ]);
+
+            if (! $response->successful()) {
+                return [
+                    'available' => false,
+                    'reason' => __('YOLO detection service returned HTTP :code.', ['code' => $response->status()]),
+                    'detections' => [],
+                ];
+            }
+
+            $body = $response->json() ?? [];
+
+            return [
+                'available' => (bool) ($body['available'] ?? true),
+                'model_version' => (string) ($body['model_version'] ?? 'yolo'),
+                'image_width' => $body['image_width'] ?? null,
+                'image_height' => $body['image_height'] ?? null,
+                'detections' => is_array($body['detections'] ?? null) ? array_values($body['detections']) : [],
+                'processing_summary' => is_array($body['processing_summary'] ?? null) ? $body['processing_summary'] : [],
+                'reason' => $body['reason'] ?? null,
+            ];
+        } catch (Throwable $exception) {
+            Log::warning('YOLO detection service unavailable.', [
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return [
+                'available' => false,
+                'reason' => __('YOLO detection service is currently unavailable.'),
+                'detections' => [],
+            ];
+        }
+    }
+
     protected function handleServiceUnavailable(string $detail): array
     {
         $failMode = (string) $this->masterData->setting('image_validation.fail_mode', 'review');

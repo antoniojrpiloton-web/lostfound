@@ -99,6 +99,9 @@ class EndToEndRecoveryFlowTest extends TestCase
             'occurred_date' => $occurredDate,
             'finder_name' => 'Station 2 Lifeguard',
             'finder_contact' => '09181112222',
+            'reporter_id_type' => 'PhilSys National ID',
+            'reporter_id_last4' => '1122',
+            'reporter_id_verified' => '1',
             'photos' => [UploadedFile::fake()->image('found-iphone.jpg', 800, 600)],
         ]);
 

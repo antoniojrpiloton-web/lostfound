@@ -7,10 +7,13 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminDataTableController;
 use App\Http\Controllers\Admin\AdminDisposalController;
 use App\Http\Controllers\Admin\AdminFoundReportController;
+use App\Http\Controllers\Admin\AdminListExportController;
 use App\Http\Controllers\Admin\AdminLostReportController;
 use App\Http\Controllers\Admin\AdminRecoveryController;
 use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminSystemHealthController;
+use App\Http\Controllers\Admin\AdminUserVerificationController;
+use App\Http\Controllers\Admin\AdminVerificationRecordController;
 use App\Http\Controllers\Admin\BarangayController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ImageReviewController;
@@ -23,6 +26,7 @@ use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemSettingController;
 use App\Http\Controllers\Admin\UserAccessController;
+use App\Http\Controllers\Api\ImageDetectController;
 use App\Http\Controllers\Api\ImagePrecheckController;
 use App\Http\Controllers\Api\Select2LookupController;
 use App\Http\Controllers\Api\TranslationBatchController;
@@ -35,6 +39,7 @@ use App\Http\Controllers\Public\NotificationController;
 use App\Http\Controllers\Public\PublicClaimController;
 use App\Http\Controllers\Public\PublicItemController;
 use App\Http\Controllers\Public\SmartSearchController;
+use App\Http\Controllers\Public\UserVerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
@@ -59,6 +64,10 @@ Route::post('/api/smart-search', SmartSearchController::class)
 Route::post('/api/images/precheck', ImagePrecheckController::class)
     ->middleware('throttle:30,1')
     ->name('api.images.precheck');
+
+Route::post('/api/images/detect', ImageDetectController::class)
+    ->middleware('throttle:120,1')
+    ->name('api.images.detect');
 
 Route::post('/api/translate/batch', TranslationBatchController::class)
     ->middleware('throttle:120,1')
@@ -132,6 +141,12 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::patch('/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read_all');
+
+    Route::get('/my-verification', [UserVerificationController::class, 'show'])->name('verification.show');
+    Route::post('/my-verification', [UserVerificationController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('verification.store');
+    Route::get('/my-verification/document', [UserVerificationController::class, 'downloadDocument'])->name('verification.document');
 });
 
 Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->group(function (): void {
@@ -186,6 +201,13 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::patch('/claims/{claim}/approve', [AdminClaimController::class, 'approve'])->name('claims.approve');
         Route::patch('/claims/{claim}/reject', [AdminClaimController::class, 'reject'])->name('claims.reject');
         Route::post('/claims/{claim}/recovery', [AdminRecoveryController::class, 'store'])->name('claims.recovery.store');
+
+        Route::get('/user-verifications', [AdminUserVerificationController::class, 'index'])->name('user_verifications.index');
+        Route::get('/user-verifications/{user}/document', [AdminUserVerificationController::class, 'downloadDocument'])->name('user_verifications.document');
+        Route::patch('/user-verifications/{user}/approve', [AdminUserVerificationController::class, 'approve'])->name('user_verifications.approve');
+        Route::patch('/user-verifications/{user}/reject', [AdminUserVerificationController::class, 'reject'])->name('user_verifications.reject');
+
+        Route::get('/verification-records', [AdminVerificationRecordController::class, 'index'])->name('verification_records.index');
     });
 
     Route::middleware('permission:recovery.record')->group(function (): void {
@@ -211,6 +233,12 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::get('/analytics/export/pdf', [AdminAnalyticsController::class, 'exportPdf'])->name('analytics.export.pdf');
         Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit_logs.index');
     });
+
+    Route::get('/exports/{dataset}/{format}', [AdminListExportController::class, 'export'])
+        ->whereIn('dataset', ['reports', 'matches', 'claims', 'recoveries', 'disposals', 'audit_logs'])
+        ->whereIn('format', ['csv', 'pdf'])
+        ->middleware('permission:export.generate')
+        ->name('exports.download');
 
     Route::prefix('datatables')->name('datatables.')->group(function (): void {
         Route::get('/reports', [AdminDataTableController::class, 'reports'])->middleware('permission:report.view_org')->name('reports');

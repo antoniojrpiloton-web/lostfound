@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('eyebrow', __('Operations'))
-@section('title', __('Image Validation Review Queue'))
+@section('title', __('Image Reviews'))
 
 @section('breadcrumbs')
     <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Image Reviews')]]" />

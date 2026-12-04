@@ -62,12 +62,21 @@ class SearchAndFilteringTest extends TestCase
         ]);
         $disposed->forceFill(['search_text' => $builder->build($disposed)])->save();
 
+        $claimed = ItemReport::factory()->found()->verified()->create([
+            'item_name' => 'Claimed Turquoise Phone',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::Returned,
+        ]);
+        $claimed->forceFill(['search_text' => $builder->build($claimed)])->save();
+
         $response = $this->get(route('public.items.index'));
         $response->assertOk()
             ->assertSee('Published Emerald Phone')
             ->assertDontSee('Pending Secret Phone')
             ->assertDontSee('Confidential Evidence Phone')
-            ->assertDontSee('Disposed Old Phone');
+            ->assertDontSee('Disposed Old Phone')
+            ->assertDontSee('Claimed Turquoise Phone');
 
         $this->get(route('public.items.show', $pending->reference_no))->assertNotFound();
         $this->get(route('public.items.show', $confidential->reference_no))->assertNotFound();

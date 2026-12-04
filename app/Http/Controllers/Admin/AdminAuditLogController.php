@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Services\MasterData\AdminListFilterService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class AdminAuditLogController extends Controller
 {
+    public function __construct(public AdminListFilterService $listFilters) {}
+
     public function index(Request $request): View
     {
 
@@ -25,6 +28,8 @@ class AdminAuditLogController extends Controller
         if ($request->filled('action')) {
             $query->where('action', (string) $request->string('action'));
         }
+
+        $this->listFilters->applyDateRangeFilter($query, $request, 'created_at', true);
 
         $logs = $query->paginate(20)->withQueryString();
 

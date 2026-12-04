@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\IdentityVerificationStatus;
 use App\Enums\UserStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -18,6 +19,8 @@ class UserFactory extends Factory
             'avatar_url' => null,
             'locale' => 'en',
             'status' => UserStatus::Active,
+            'identity_verification_status' => IdentityVerificationStatus::Verified,
+            'identity_verified_at' => now(),
             'last_login_at' => now(),
             'password' => null,
             'remember_token' => Str::random(10),
@@ -42,6 +45,23 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'google_id' => null,
+        ]);
+    }
+
+    public function identityUnverified(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'identity_verification_status' => IdentityVerificationStatus::Unverified,
+            'identity_verified_at' => null,
+        ]);
+    }
+
+    public function identityPending(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'identity_verification_status' => IdentityVerificationStatus::Pending,
+            'identity_submitted_at' => now(),
+            'identity_verified_at' => null,
         ]);
     }
 }

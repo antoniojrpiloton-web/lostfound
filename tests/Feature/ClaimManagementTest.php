@@ -159,6 +159,107 @@ class ClaimManagementTest extends TestCase
         $this->assertSame(ItemStatus::InCustody, $found->fresh()->item_status);
     }
 
+    public function test_police_station_can_contact_owner_and_claimant_using_non_email_channels(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $staff = $this->createUserWithRole('institution_staff', $balabag);
+        $owner = User::factory()->create();
+
+        $category = Category::query()->firstOrFail();
+        $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $lostReport = ItemReport::factory()->create([
+            'handling_organization_id' => $balabag->id,
+            'reporter_user_id' => $owner->id,
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'contact_phone_enc' => '+63 917 888 9999',
+            'contact_preferences' => ['in_app' => true, 'phone' => true, 'email' => false],
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.reports.show', $lostReport))
+            ->assertOk()
+            ->assertSee('+63 917 888 9999')
+            ->assertSee('tel:+639178889999')
+            ->assertSee('sms:+639178889999')
+            ->assertSee('https://wa.me/639178889999');
+
+        $found = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::InCustody,
+        ]);
+
+        $this->actingAs($owner)->post(route('claims.store', $found->reference_no), [
+            'ownership_description' => 'Lost this camera with yellow float strap yesterday.',
+            'distinguishing_details' => 'Has scratch on screen protector.',
+            'contact_phone' => '09171234567',
+            'alternate_contact' => 'Viber 09171234567',
+        ])->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+        $this->assertSame('09171234567', $claim->contact_phone_enc);
+        $this->assertSame('Viber 09171234567', $claim->alternate_contact_enc);
+
+        $this->actingAs($staff)
+            ->get(route('admin.claims.index'))
+            ->assertOk()
+            ->assertSee('09171234567');
+
+        $this->actingAs($staff)
+            ->get(route('admin.claims.show', $claim))
+            ->assertOk()
+            ->assertSee('09171234567')
+            ->assertSee('tel:09171234567')
+            ->assertSee('sms:09171234567')
+            ->assertSee('https://wa.me/639171234567')
+            ->assertSee('Viber 09171234567');
+    }
+
+    public function test_disposal_pending_found_item_can_still_be_claimed_until_disposed(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $claimant = User::factory()->create();
+
+        $pendingDisposal = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::DisposalPending,
+            'is_public' => true,
+        ]);
+
+        $this->actingAs($claimant)
+            ->get(route('public.items.show', $pendingDisposal->reference_no))
+            ->assertOk()
+            ->assertSee('Claim This Found Item');
+
+        $this->actingAs($claimant)
+            ->get(route('claims.create', $pendingDisposal->reference_no))
+            ->assertOk();
+
+        $this->actingAs($claimant)->post(route('claims.store', $pendingDisposal->reference_no), [
+            'ownership_description' => 'This G-Shock watch is mine, dropped at White Beach in May.',
+            'distinguishing_details' => 'Light scuff on bezel near start button.',
+        ])->assertRedirect();
+
+        $this->assertSame(ItemStatus::ClaimPending, $pendingDisposal->fresh()->item_status);
+
+        $alreadyDisposed = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::Disposed,
+        ]);
+
+        $this->assertFalse($alreadyDisposed->isClaimable());
+    }
+
     protected function createUserWithRole(string $roleKey, ?Organization $organization = null): User
     {
         $user = User::factory()->create();

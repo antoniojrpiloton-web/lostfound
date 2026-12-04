@@ -20,7 +20,7 @@
             </h1>
         </div>
         <a href="{{ route('admin.disposals.index') }}" class="btn btn-sm btn-light bg-white border text-navy">
-            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to Queue') }}
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to Disposals') }}
         </a>
     </div>
 

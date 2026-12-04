@@ -80,7 +80,7 @@
                                     />
                                 </div>
                                 <div class="row g-2 align-items-center mb-3">
-                                    <div class="{{ $isInstitutional ? 'col-md-5' : 'col-md-7' }}">
+                                    <div class="{{ $isInstitutional ? 'col-md-4' : 'col-md-7' }}">
                                         <select id="smartPhotoType" name="type" class="form-select form-select-sm">
                                             <option value="">{{ __('Search All Lost & Found Items') }}</option>
                                             <option value="found">{{ __('Search Found Items Only') }}</option>
@@ -88,7 +88,7 @@
                                         </select>
                                     </div>
                                     @if ($isInstitutional)
-                                        <div class="col-md-3">
+                                        <div class="col-md-4">
                                             <select id="smartPhotoScope" name="scope" class="form-select form-select-sm">
                                                 <option value="org">{{ __('All Org (incl. Pending)') }}</option>
                                                 <option value="public">{{ __('Public Verified Only') }}</option>
@@ -146,7 +146,7 @@
                         </a>
                         @if ($isInstitutional)
                             <a href="{{ route('admin.reports.index') }}" class="btn btn-sm btn-light border text-navy">
-                                <i class="bi bi-clipboard-check me-1 text-primary" aria-hidden="true"></i>{{ __('Reports Queue') }}
+                                <i class="bi bi-clipboard-check me-1 text-primary" aria-hidden="true"></i>{{ __('Reports Masterlist') }}
                             </a>
                             <a href="{{ route('admin.found.create') }}" class="btn btn-sm btn-light border text-navy">
                                 <i class="bi bi-plus-circle me-1 text-primary" aria-hidden="true"></i>{{ __('Desk Found Record') }}

@@ -1,24 +1,30 @@
 @extends('layouts.admin')
 
 @section('eyebrow', __('Operations'))
-@section('title', __('Claims Verification Queue'))
+@section('title', __('Claims'))
 
 @section('breadcrumbs')
-    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Claims Queue')]]" />
+    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Claims')]]" />
+@endsection
+
+@section('actions')
+    <div class="d-flex flex-wrap gap-2">
+        @include('admin.partials.export-buttons', ['dataset' => 'claims', 'filterForm' => '#claimsFilterForm'])
+    </div>
 @endsection
 
 @section('content')
     <div class="blf-panel-card overflow-hidden">
         <form id="claimsFilterForm" method="GET" action="{{ route('admin.claims.index') }}" class="blf-table-toolbar">
             <div class="small text-secondary">{{ __('Verify private ownership proof before approving physical turnover.') }}</div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <select name="status" class="form-select form-select-sm" style="width: auto;">
                     <option value="">{{ __('All Claim Statuses') }}</option>
                     @foreach (App\Enums\ClaimStatus::cases() as $status)
                         <option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ ucwords(str_replace('_', ' ', $status->value)) }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Filter') }}</button>
+                @include('admin.partials.date-category-filters', ['showCategory' => true])
             </div>
         </form>
 
@@ -50,8 +56,12 @@
                                 </a>
                             </td>
                             <td>
+                                @php $rowPhone = $claim->contact_phone_enc ?: $claim->lostReport?->contact_phone_enc; @endphp
                                 <div class="fw-medium text-navy">{{ $claim->claimant?->name }}</div>
                                 <div class="small text-secondary">{{ $claim->claimant?->email }}</div>
+                                @if ($rowPhone)
+                                    <div class="small text-primary"><i class="bi bi-telephone me-1" aria-hidden="true"></i>{{ $rowPhone }}</div>
+                                @endif
                             </td>
                             <td>
                                 <div class="fw-medium text-navy">{{ $claim->itemReport?->item_name }}</div>

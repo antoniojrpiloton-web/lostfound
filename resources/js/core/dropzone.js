@@ -27,8 +27,10 @@ export function initDropzones() {
             .map((token) => token.trim().toLowerCase())
             .filter(Boolean);
         const validateUrl = root.getAttribute('data-validate-url') || '';
+        const detectUrl = root.getAttribute('data-detect-url') || '';
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const validationCache = new WeakMap();
+        const detectionCache = new WeakMap();
         const objectUrls = [];
         let storedFiles = [];
         let noticeMessage = '';
@@ -251,10 +253,15 @@ export function initDropzones() {
 
                 const meta = document.createElement('div');
                 meta.className = 'blf-dropzone-meta';
+                const detState = detectionCache.get(file);
+                const detHtml = detState && Array.isArray(detState.detections) && detState.detections.length > 0
+                    ? `<div class="mt-1 d-flex flex-wrap gap-1">${detState.detections.slice(0, 2).map((d) => `<span class="badge bg-primary-subtle text-primary border" style="font-size:0.68rem; white-space:normal; text-align:left; line-height:1.25; max-width:100%;">YOLO: ${escapeHtml(d.label)} (${d.confidence_pct}%)</span>`).join('')}</div>`
+                    : '';
                 meta.innerHTML = `
                     <div class="blf-dropzone-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
                     <div class="blf-dropzone-size">${formatBytes(file.size)}</div>
                     ${buildStatusHtml(state)}
+                    ${detHtml}
                 `;
                 item.appendChild(meta);
 
@@ -278,6 +285,44 @@ export function initDropzones() {
 
             syncNoticeBanner();
             syncQualityBanner();
+        };
+
+        const runYoloDetection = async (file) => {
+            if (!detectUrl || !file.type || !file.type.startsWith('image/') || detectionCache.has(file)) {
+                return;
+            }
+            detectionCache.set(file, { loading: true });
+            try {
+                const fd = new FormData();
+                fd.append('image', file);
+                const response = await fetch(detectUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                    },
+                    body: fd,
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    detectionCache.set(file, {
+                        loading: false,
+                        detections: Array.isArray(data.detections) ? data.detections : [],
+                        suggestedCategory: data.suggested_category || null,
+                    });
+                    if (data.suggested_category?.id) {
+                        const form = root.closest('form');
+                        const catSelect = form?.querySelector('[name="category_id"]');
+                        if (catSelect && !catSelect.value) {
+                            const opt = new Option(data.suggested_category.label || data.suggested_category.slug, String(data.suggested_category.id), true, true);
+                            catSelect.appendChild(opt);
+                            catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    }
+                    renderPreviews();
+                }
+            } catch (_) {
+            }
         };
 
         const addFiles = (fileList) => {
@@ -323,8 +368,13 @@ export function initDropzones() {
 
             syncInput();
             renderPreviews();
-            storedFiles.forEach((file) => runLiveValidation(file));
+            storedFiles.forEach((file) => {
+                runLiveValidation(file);
+                runYoloDetection(file);
+            });
         };
+
+        root.blfAddFiles = (incoming) => addFiles(incoming);
 
         area.addEventListener('click', (event) => {
             if (event.target !== input) {
@@ -343,7 +393,10 @@ export function initDropzones() {
             storedFiles = Array.from(input.files || []);
             noticeMessage = '';
             renderPreviews();
-            storedFiles.forEach((file) => runLiveValidation(file));
+            storedFiles.forEach((file) => {
+                runLiveValidation(file);
+                runYoloDetection(file);
+            });
         });
 
         ['dragenter', 'dragover'].forEach((eventName) => {

@@ -84,6 +84,54 @@ class ReportVerificationTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'report.verified')->where('auditable_id', $report->id)->exists());
     }
 
+    public function test_verifying_report_auto_approves_review_images_and_generates_public_derivatives(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $balabagAdmin = $this->createUserWithRole('institution_admin', $balabag);
+
+        $report = ItemReport::factory()->found()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'verification_status' => VerificationStatus::Pending,
+            'item_status' => ItemStatus::InCustody,
+            'is_public' => false,
+        ]);
+
+        $file = UploadedFile::fake()->image('phone.jpg', 400, 300);
+        $privatePath = "item-images/private/{$report->id}/phone.jpg";
+        Storage::disk('local')->put($privatePath, $file->get());
+
+        $image = ItemImage::query()->create([
+            'item_report_id' => $report->id,
+            'private_path' => $privatePath,
+            'mime' => 'image/jpeg',
+            'size' => 12345,
+            'sha256' => hash('sha256', 'phone'),
+            'validation_status' => ImageValidationStatus::Review,
+            'is_primary' => true,
+        ]);
+
+        $this->actingAs($balabagAdmin)
+            ->patch(route('admin.reports.verify', $report), ['remarks' => 'Verified with photo'])
+            ->assertRedirect(route('admin.reports.show', $report));
+
+        $image->refresh();
+        $this->assertSame(ImageValidationStatus::Overridden, $image->validation_status);
+        $this->assertNotNull($image->public_path);
+        Storage::disk('public')->assertExists($image->public_path);
+
+        $expectedUrl = route('public.items.image', [$report->reference_no, $image]);
+        $this->get(route('public.items.index'))
+            ->assertOk()
+            ->assertSee($expectedUrl);
+        $this->get($expectedUrl)->assertOk();
+    }
+
     public function test_institution_admin_can_reject_and_request_revision_with_history(): void
     {
         $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();

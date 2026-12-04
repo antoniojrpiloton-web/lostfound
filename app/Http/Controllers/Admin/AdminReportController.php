@@ -21,6 +21,7 @@ use App\Models\Organization;
 use App\Models\Translation;
 use App\Models\User;
 use App\Services\Audit\AuditService;
+use App\Services\MasterData\AdminListFilterService;
 use App\Services\MasterData\MasterDataCacheService;
 use App\Services\Matching\ItemMatchingService;
 use App\Services\Matching\VisualSearchService;
@@ -50,6 +51,7 @@ class AdminReportController extends Controller
         public OfficialPdfService $officialPdf,
         public FacebookPosterService $facebookPoster,
         public SearchTextBuilder $searchTextBuilder,
+        public AdminListFilterService $listFilters,
     ) {}
 
     public function index(Request $request): View
@@ -59,7 +61,7 @@ class AdminReportController extends Controller
 
         $query = ItemReport::query()
             ->visibleTo($user)
-            ->with(['category', 'barangay', 'handlingOrganization', 'custodyOrganization', 'reporter'])
+            ->with(['category', 'barangay', 'handlingOrganization', 'custodyOrganization', 'reporter', 'images'])
             ->latest();
 
         if ($request->filled('type') && in_array($request->string('type')->toString(), ReportType::values(), true)) {
@@ -69,6 +71,9 @@ class AdminReportController extends Controller
         if ($request->filled('verification_status') && in_array($request->string('verification_status')->toString(), VerificationStatus::values(), true)) {
             $query->where('verification_status', $request->string('verification_status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'occurred_date', false);
 
         if ($request->filled('q')) {
             $term = '%'.$request->string('q')->trim()->toString().'%';

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Public;
 
 use App\Enums\ImageValidationStatus;
+use App\Enums\ItemStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Barangay;
 use App\Models\Category;
@@ -14,6 +15,7 @@ use App\Services\MasterData\MasterDataCacheService;
 use App\Services\Matching\VisualSearchService;
 use App\Services\Reports\FacebookPosterService;
 use App\Services\Reports\ItemSearchService;
+use App\Services\Reports\ReportImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,6 +31,7 @@ class PublicItemController extends Controller
         public ContentTranslationService $contentTranslation,
         public FacebookPosterService $facebookPoster,
         public MasterDataCacheService $masterData,
+        public ReportImageService $imageService,
     ) {}
 
     public function index(Request $request): View
@@ -82,10 +85,7 @@ class PublicItemController extends Controller
             ->where('reference_no', $referenceNo)
             ->firstOrFail();
 
-        $publicImages = $report->images->filter(
-            fn (ItemImage $image): bool => $image->public_path !== null
-                && in_array($image->validation_status, [ImageValidationStatus::Passed, ImageValidationStatus::Overridden], true)
-        );
+        $publicImages = $report->publicApprovedImages();
 
         $itemNameTranslation = $this->contentTranslation->translateReportField($report, 'item_name', null, true);
         $descriptionTranslation = $this->contentTranslation->translateReportField($report, 'description', null, true);
@@ -93,6 +93,7 @@ class PublicItemController extends Controller
 
         $similarItems = ItemReport::query()
             ->publiclyVisible()
+            ->whereNotIn('item_status', [ItemStatus::Returned->value, ItemStatus::Resolved->value])
             ->with(['category', 'barangay', 'images'])
             ->where('type', $report->type)
             ->where('category_id', $report->category_id)
@@ -134,10 +135,17 @@ class PublicItemController extends Controller
 
         if (
             $image->item_report_id !== $report->id
-            || $image->public_path === null
-            || ! Storage::disk('public')->exists($image->public_path)
+            || ! in_array($image->validation_status, [ImageValidationStatus::Passed, ImageValidationStatus::Overridden], true)
         ) {
             abort(404);
+        }
+
+        if ($image->public_path === null || ! Storage::disk('public')->exists($image->public_path)) {
+            $generatedPath = $this->imageService->generatePublicDerivative($image);
+            if ($generatedPath === null || ! Storage::disk('public')->exists($generatedPath)) {
+                abort(404);
+            }
+            $image->refresh();
         }
 
         return Storage::disk('public')->response($image->public_path, basename($image->public_path), [

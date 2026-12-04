@@ -7,6 +7,7 @@ use App\Enums\ReportType;
 use App\Enums\VerificationStatus;
 use App\Exceptions\ImageValidationException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Public\UserVerificationController;
 use App\Http\Requests\Admin\StoreAdminLostReportRequest;
 use App\Models\ItemReport;
 use App\Models\Organization;
@@ -38,8 +39,9 @@ class AdminLostReportController extends Controller
         $organizations = $user->isPlatformSuperAdmin()
             ? $this->masterData->organizations()
             : Organization::query()->whereKey($user->organizationId())->get();
+        $idTypes = UserVerificationController::ID_TYPES;
 
-        return view('admin.reports.create-lost', compact('categories', 'barangays', 'locations', 'organizations'));
+        return view('admin.reports.create-lost', compact('categories', 'barangays', 'locations', 'organizations', 'idTypes'));
     }
 
     public function precheck(Request $request): JsonResponse

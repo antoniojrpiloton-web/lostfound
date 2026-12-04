@@ -27,12 +27,15 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Disposals\DisposalService;
+use App\Services\MasterData\AdminListFilterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 
 class AdminDataTableController extends Controller
 {
+    public function __construct(public AdminListFilterService $listFilters) {}
+
     public function reports(Request $request): JsonResponse
     {
 
@@ -41,7 +44,7 @@ class AdminDataTableController extends Controller
         $baseQuery = ItemReport::query()->visibleTo($user);
         $recordsTotal = (clone $baseQuery)->count();
 
-        $query = (clone $baseQuery)->with(['category', 'location']);
+        $query = (clone $baseQuery)->with(['category', 'location', 'images']);
 
         if ($request->filled('type') && in_array($request->string('type')->toString(), ReportType::values(), true)) {
             $query->where('type', $request->string('type')->toString());
@@ -50,6 +53,9 @@ class AdminDataTableController extends Controller
         if ($request->filled('verification_status') && in_array($request->string('verification_status')->toString(), VerificationStatus::values(), true)) {
             $query->where('verification_status', $request->string('verification_status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'occurred_date', false);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {
@@ -89,10 +95,21 @@ class AdminDataTableController extends Controller
             $actions .= '</div>';
 
             $locationText = $report->location?->name ?: ($report->location_details ? $report->translated('location_details') : '—');
+            $coverImage = $report->images->sortByDesc('is_primary')->first();
+            $thumbHtml = $coverImage
+                ? '<img src="'.e(route('admin.images.preview', $coverImage)).'" alt="" class="rounded border flex-shrink-0" style="width: 44px; height: 44px; object-fit: cover;">'
+                : '<span class="d-inline-flex align-items-center justify-content-center rounded border bg-light text-secondary flex-shrink-0" style="width: 44px; height: 44px;"><i class="bi bi-image opacity-50" aria-hidden="true"></i></span>';
+
+            $itemCell = '<div class="d-flex align-items-center gap-2">'
+                .$thumbHtml
+                .'<div class="min-w-0">'
+                .'<div class="fw-medium text-navy text-truncate" style="max-width: 240px;">'.e($report->translated('item_name')).'</div>'
+                .'<div class="small text-secondary text-truncate" style="max-width: 240px;">'.e((string) $report->category?->label()).'</div>'
+                .'</div></div>';
 
             return [
                 $actions,
-                '<div class="fw-medium text-navy">'.e($report->translated('item_name')).'</div><div class="small text-secondary">'.e((string) $report->category?->label()).'</div>',
+                $itemCell,
                 $this->badge($report->type),
                 e((string) $locationText),
                 $this->badge($report->verification_status, $report->verification_status->label()),
@@ -132,6 +149,9 @@ class AdminDataTableController extends Controller
         if ($request->filled('status') && in_array($request->string('status')->toString(), MatchStatus::values(), true)) {
             $query->where('status', $request->string('status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['lostReport', 'foundReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'created_at', true);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {
@@ -209,7 +229,14 @@ class AdminDataTableController extends Controller
             $lostHtml = '';
             if ($match->lostReport) {
                 $thumb = $lostImg ? '<a href="#matchPhotoModal" data-bs-toggle="modal" data-preview-src="'.e(route('admin.images.preview', $lostImg)).'" data-preview-title="'.e($match->lostReport->item_name.' (Lost)').'" class="flex-shrink-0"><img src="'.e(route('admin.images.preview', $lostImg)).'" alt="" class="rounded border" style="width:48px;height:48px;object-fit:cover;"></a>' : '';
-                $lostHtml = '<div class="d-flex align-items-center gap-2">'.$thumb.'<div class="min-w-0"><a href="'.e(route('admin.reports.show', $match->lostReport)).'" class="fw-semibold text-navy text-decoration-none">'.e($match->lostReport->item_name).'</a><div><code class="small text-primary">'.e($match->lostReport->reference_no).'</code></div><div class="small text-secondary">'.e($lostLoc).' · '.e((string) $match->lostReport->occurred_date?->format('M d, Y')).'</div></div></div>';
+                $lostPhone = (string) ($match->lostReport->contact_phone_enc ?? '');
+                $lostDigits = preg_replace('/[^0-9+]/', '', $lostPhone);
+                $ownerContactLine = $lostDigits !== ''
+                    ? '<div class="small mt-1"><span class="text-secondary"><i class="bi bi-telephone me-1"></i>'.e($lostPhone).'</span>'
+                        .' <a href="tel:'.e($lostDigits).'" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">'.e(__('Call')).'</a>'
+                        .' <a href="sms:'.e($lostDigits).'" class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none">'.e(__('SMS')).'</a></div>'
+                    : '';
+                $lostHtml = '<div class="d-flex align-items-center gap-2">'.$thumb.'<div class="min-w-0"><a href="'.e(route('admin.reports.show', $match->lostReport)).'" class="fw-semibold text-navy text-decoration-none">'.e($match->lostReport->item_name).'</a><div><code class="small text-primary">'.e($match->lostReport->reference_no).'</code></div><div class="small text-secondary">'.e($lostLoc).' · '.e((string) $match->lostReport->occurred_date?->format('M d, Y')).'</div>'.$ownerContactLine.'</div></div>';
             }
 
             $foundHtml = '';
@@ -249,11 +276,14 @@ class AdminDataTableController extends Controller
         }
 
         $recordsTotal = (clone $baseQuery)->count();
-        $query = (clone $baseQuery)->with(['claimant', 'itemReport']);
+        $query = (clone $baseQuery)->with(['claimant', 'itemReport', 'lostReport']);
 
         if ($request->filled('status') && in_array($request->string('status')->toString(), ClaimStatus::values(), true)) {
             $query->where('status', $request->string('status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'submitted_at', true);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {
@@ -275,10 +305,12 @@ class AdminDataTableController extends Controller
 
         $data = $rows->map(function (Claim $claim): array {
             $actions = '<a href="'.e(route('admin.claims.show', $claim)).'" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye me-1"></i>'.e(__('Review')).'</a>';
+            $rowPhone = $claim->contact_phone_enc ?: $claim->lostReport?->contact_phone_enc;
+            $phoneLine = $rowPhone ? '<div class="small text-primary"><i class="bi bi-telephone me-1" aria-hidden="true"></i>'.e($rowPhone).'</div>' : '';
 
             return [
                 $actions,
-                '<div class="fw-medium text-navy">'.e((string) $claim->claimant?->name).'</div><div class="small text-secondary">'.e((string) $claim->claimant?->email).'</div>',
+                '<div class="fw-medium text-navy">'.e((string) $claim->claimant?->name).'</div><div class="small text-secondary">'.e((string) $claim->claimant?->email).'</div>'.$phoneLine,
                 '<div class="fw-medium text-navy">'.e((string) $claim->itemReport?->translated('item_name')).'</div><code class="small text-primary">'.e((string) $claim->itemReport?->reference_no).'</code>',
                 $this->badge($claim->status),
                 '<code class="small text-secondary">'.e($claim->reference_no).'</code>',
@@ -301,6 +333,9 @@ class AdminDataTableController extends Controller
 
         $recordsTotal = (clone $baseQuery)->count();
         $query = (clone $baseQuery)->with(['itemReport', 'claim', 'organization']);
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'turnover_at', true);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {
@@ -365,6 +400,9 @@ class AdminDataTableController extends Controller
         if ($request->filled('status') && in_array($request->string('status')->toString(), DisposalStatus::values(), true)) {
             $query->where('status', $request->string('status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'eligible_on', false);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {
@@ -661,6 +699,8 @@ class AdminDataTableController extends Controller
         if ($request->filled('action')) {
             $query->where('action', (string) $request->string('action'));
         }
+
+        $this->listFilters->applyDateRangeFilter($query, $request, 'created_at', true);
 
         $search = $this->resolveSearch($request);
         if ($search !== '') {

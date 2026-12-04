@@ -150,4 +150,105 @@ class SmartSearchTest extends TestCase
             ->assertJsonPath('items.0.reference_no', $pendingFound->reference_no)
             ->assertJsonPath('items.0.score', 100);
     }
+
+    public function test_public_search_excludes_claimed_items_and_exposes_action_buttons_for_lost_and_found(): void
+    {
+        Storage::fake('local');
+
+        SystemSetting::query()->where('key', 'matching.visual_search_enabled')->update(['value' => ['value' => true]]);
+        app(MasterDataCacheService::class)->forgetSettings();
+
+        $category = Category::query()->firstOrFail();
+        $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $photo = UploadedFile::fake()->image('wallet.jpg', 280, 200);
+        $rawBytes = (string) $photo->get();
+
+        $openFound = ItemReport::factory()->found()->verified()->create([
+            'item_name' => 'Claimable Black Wallet',
+            'search_text' => 'claimable black wallet',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::ClaimPending,
+            'is_public' => true,
+            'is_confidential' => false,
+        ]);
+
+        $openLost = ItemReport::factory()->verified()->create([
+            'type' => ReportType::Lost,
+            'item_name' => 'Open Lost Black Wallet',
+            'search_text' => 'open lost black wallet',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::Open,
+            'is_public' => true,
+            'is_confidential' => false,
+        ]);
+
+        $claimedFound = ItemReport::factory()->found()->verified()->create([
+            'item_name' => 'Already Claimed Black Wallet',
+            'search_text' => 'already claimed black wallet',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::Returned,
+            'is_public' => true,
+            'is_confidential' => false,
+        ]);
+
+        $disposalPendingFound = ItemReport::factory()->found()->verified()->create([
+            'item_name' => 'Disposal Pending Black Wallet',
+            'search_text' => 'disposal pending black wallet',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'item_status' => ItemStatus::DisposalPending,
+            'is_public' => true,
+            'is_confidential' => false,
+        ]);
+
+        foreach ([$openFound, $openLost, $claimedFound, $disposalPendingFound] as $report) {
+            $path = 'item-images/private/'.$report->id.'/wallet.jpg';
+            Storage::disk('local')->put($path, $rawBytes);
+
+            ItemImage::query()->create([
+                'item_report_id' => $report->id,
+                'private_path' => $path,
+                'mime' => 'image/jpeg',
+                'size' => strlen($rawBytes),
+                'sha256' => hash('sha256', $rawBytes),
+                'is_primary' => true,
+            ]);
+        }
+
+        // Public text search excludes Claimed (Returned) items and provides action metadata for both Found & Lost
+        $textResponse = $this->postJson(route('api.smart_search'), [
+            'q' => 'Black Wallet',
+        ])->assertOk();
+
+        $textRefs = collect($textResponse->json('items'))->pluck('reference_no')->all();
+        $this->assertContains($openFound->reference_no, $textRefs);
+        $this->assertContains($openLost->reference_no, $textRefs);
+        $this->assertNotContains($claimedFound->reference_no, $textRefs);
+
+        // Public visual search excludes Claimed (Returned) items and provides Claim / I Found This action metadata
+        $visualResponse = $this->post(route('api.smart_search'), [
+            'photos' => [UploadedFile::fake()->createWithContent('wallet.jpg', $rawBytes)],
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $visualItems = collect($visualResponse->json('items'))->keyBy('reference_no');
+        $this->assertTrue($visualItems->has($openFound->reference_no));
+        $this->assertTrue($visualItems->has($openLost->reference_no));
+        $this->assertFalse($visualItems->has($claimedFound->reference_no));
+
+        $this->assertSame('Claim', $visualItems[$openFound->reference_no]['action_label']);
+        $this->assertSame(route('claims.create', $openFound->reference_no), $visualItems[$openFound->reference_no]['action_url']);
+        $this->assertSame(route('claims.create', $openFound->reference_no), $visualItems[$openFound->reference_no]['claim_url']);
+
+        $this->assertTrue($visualItems->has($disposalPendingFound->reference_no));
+        $this->assertSame('Claim', $visualItems[$disposalPendingFound->reference_no]['action_label']);
+        $this->assertSame(route('claims.create', $disposalPendingFound->reference_no), $visualItems[$disposalPendingFound->reference_no]['claim_url']);
+
+        $this->assertSame('I Found This', $visualItems[$openLost->reference_no]['action_label']);
+        $this->assertSame(route('reports.found.create'), $visualItems[$openLost->reference_no]['action_url']);
+        $this->assertNull($visualItems[$openLost->reference_no]['claim_url']);
+    }
 }

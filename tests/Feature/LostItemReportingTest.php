@@ -208,6 +208,17 @@ class LostItemReportingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('has_matches', false);
 
+        // Walk-in lost report must require Valid ID verification
+        $this->actingAs($admin)->post(route('admin.lost.store'), [
+            'item_name' => 'Walk-In Lost Without ID',
+            'category_id' => $category->id,
+            'description' => 'Attempted walk-in lost item encoding without presenting Valid ID.',
+            'occurred_date' => now()->toDateString(),
+            'barangay_id' => $balabag->id,
+            'handling_organization_id' => $btacOrg->id,
+            'owner_name' => 'Maria Santos',
+        ])->assertSessionHasErrors(['reporter_id_type', 'reporter_id_last4', 'reporter_id_verified']);
+
         $response = $this->actingAs($admin)->post(route('admin.lost.store'), [
             'item_name' => 'Walk-In Lost Galaxy Phone',
             'category_id' => $category->id,
@@ -218,10 +229,17 @@ class LostItemReportingTest extends TestCase
             'owner_name' => 'Maria Santos',
             'owner_email' => 'maria@example.com',
             'contact_phone' => '+639175551234',
+            'reporter_id_type' => 'Passport',
+            'reporter_id_last4' => '7890',
+            'reporter_id_verified' => '1',
         ]);
 
         $report = ItemReport::query()->where('item_name', 'Walk-In Lost Galaxy Phone')->firstOrFail();
         $response->assertRedirect(route('admin.reports.show', $report));
+
+        $this->assertTrue($report->reporter_id_verified);
+        $this->assertSame('Passport', $report->reporter_id_type);
+        $this->assertSame('7890', $report->reporter_id_last4);
 
         $this->assertSame(ReportType::Lost, $report->type);
         $this->assertNull($report->reporter_user_id);

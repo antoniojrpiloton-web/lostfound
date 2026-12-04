@@ -49,7 +49,20 @@ class ReportVerificationService
             ])->save();
 
             foreach ($report->images()->get() as $image) {
-                if (in_array($image->validation_status, [ImageValidationStatus::Passed, ImageValidationStatus::Overridden], true)
+                if ($image->validation_status === ImageValidationStatus::Review && $shouldPublish) {
+                    $result = is_array($image->validation_result) ? $image->validation_result : [];
+                    $result['manual_review_remarks'] ??= 'Approved during report verification.';
+
+                    $image->forceFill([
+                        'validation_status' => ImageValidationStatus::Overridden,
+                        'validation_result' => $result,
+                        'reviewed_by' => $actor->id,
+                        'reviewed_at' => now(),
+                    ])->save();
+                }
+
+                if ($shouldPublish
+                    && in_array($image->validation_status, [ImageValidationStatus::Passed, ImageValidationStatus::Overridden], true)
                     && $image->public_path === null) {
                     $this->imageService->generatePublicDerivative($image);
                 }

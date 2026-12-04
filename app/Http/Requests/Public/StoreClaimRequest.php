@@ -20,6 +20,8 @@ class StoreClaimRequest extends FormRequest
         return [
             'ownership_description' => ['required', 'string', 'min:15', 'max:2000'],
             'distinguishing_details' => ['required', 'string', 'min:5', 'max:1500'],
+            'contact_phone' => ['nullable', 'string', 'max:40'],
+            'alternate_contact' => ['nullable', 'string', 'max:120'],
             'lost_report_id' => [
                 'nullable',
                 'integer',

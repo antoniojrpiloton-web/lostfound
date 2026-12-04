@@ -29,7 +29,7 @@
                 @php
                     $item = $entry['report'];
                     $pct = (int) round($entry['similarity'] * 100);
-                    $coverImage = $item->images->firstWhere('is_primary', true) ?? $item->images->first();
+                    $coverImage = $item->publicCoverImage();
                     $barClass = $pct >= 85 ? 'bg-success' : ($pct >= 70 ? 'bg-primary' : 'bg-secondary');
                 @endphp
                 <div class="col-md-6 col-xl-4 blf-match-card-enter" style="animation-delay: {{ min($idx * 70, 420) }}ms;">
@@ -67,9 +67,24 @@
                             <div class="small text-secondary mb-2">{{ $item->category?->label() }}</div>
                             <p class="small text-secondary mb-3 flex-grow-1">{{ Illuminate\Support\Str::limit($item->description, 105) }}</p>
 
-                            <div class="pt-2 border-top d-flex align-items-center justify-content-between small text-secondary">
+                            <div class="pt-2 border-top d-flex align-items-center justify-content-between small text-secondary mb-2">
                                 <span><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>{{ $item->location?->name ?: ($item->location_details ?: 'Boracay Island') }}</span>
                                 <span>{{ $item->occurred_date?->format('M d, Y') }}</span>
+                            </div>
+
+                            @php
+                                $canClaimVisual = $item->isClaimable();
+                                $canReportFoundVisual = $item->type === App\Enums\ReportType::Lost
+                                    && $item->verification_status === App\Enums\VerificationStatus::Verified
+                                    && $item->item_status === App\Enums\ItemStatus::Open;
+                            @endphp
+                            <div class="d-flex gap-2">
+                                <a href="{{ route('public.items.show', $item->reference_no) }}" class="btn btn-sm btn-outline-primary flex-grow-1">{{ __('View Details') }}</a>
+                                @if ($canClaimVisual)
+                                    <a href="{{ route('claims.create', $item->reference_no) }}" class="btn btn-sm btn-primary flex-grow-1">{{ __('Claim') }}</a>
+                                @elseif ($canReportFoundVisual)
+                                    <a href="{{ route('reports.found.create') }}" class="btn btn-sm btn-primary flex-grow-1">{{ __('I Found This') }}</a>
+                                @endif
                             </div>
                         </div>
                     </div>

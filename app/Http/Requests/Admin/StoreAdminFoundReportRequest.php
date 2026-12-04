@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Enums\CustodyStage;
+use App\Http\Controllers\Public\UserVerificationController;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -36,6 +37,9 @@ class StoreAdminFoundReportRequest extends FormRequest
             'booth_location' => ['nullable', 'string', 'max:180'],
             'finder_name' => ['required', 'string', 'max:150'],
             'finder_contact' => ['nullable', 'string', 'max:40'],
+            'reporter_id_type' => ['required', 'string', 'max:60', Rule::in(UserVerificationController::ID_TYPES)],
+            'reporter_id_last4' => ['required', 'string', 'min:3', 'max:12'],
+            'reporter_id_verified' => ['required', 'accepted'],
             'remarks' => ['nullable', 'string', 'max:1000'],
             'photo_exception_reason' => $canApproveException ? ['nullable', 'string', 'max:255'] : ['prohibited'],
             'photos' => $hasException ? ['nullable', 'array', 'max:3'] : ['required', 'array', 'min:1', 'max:3'],

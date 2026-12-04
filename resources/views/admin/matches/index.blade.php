@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('eyebrow', __('Intelligence'))
-@section('title', __('Item Matching Queue'))
+@section('title', __('Item Matches'))
 
 @section('breadcrumbs')
     <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Item Matches')]]" />
@@ -9,6 +9,7 @@
 
 @section('actions')
     <div class="d-flex flex-wrap gap-2">
+        @include('admin.partials.export-buttons', ['dataset' => 'matches', 'filterForm' => '#matchesFilterForm'])
         <button type="button" class="btn btn-sm btn-light bg-white border text-navy px-3" data-open-smart-search="photo">
             <i class="bi bi-camera me-1" aria-hidden="true"></i>{{ __('Browse by Photo') }}
         </button>
@@ -33,14 +34,14 @@
                 <i class="bi bi-info-circle me-1 text-ocean" aria-hidden="true"></i>
                 {{ __('Matches are ranked by weighted metadata & visual similarity. Ownership is never auto-confirmed.') }}
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <select name="status" class="form-select form-select-sm" style="width: auto;">
                     <option value="">{{ __('All Match Statuses') }}</option>
                     @foreach (App\Enums\MatchStatus::cases() as $status)
                         <option value="{{ $status->value }}" @selected(request('status') === $status->value)>{{ ucfirst($status->value) }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Filter') }}</button>
+                @include('admin.partials.date-category-filters', ['showCategory' => true])
             </div>
         </form>
 
@@ -106,6 +107,16 @@
                                             <a href="{{ route('admin.reports.show', $match->lostReport) }}" class="fw-semibold text-navy text-decoration-none">{{ $match->lostReport->item_name }}</a>
                                             <div><code class="small text-primary">{{ $match->lostReport->reference_no }}</code></div>
                                             <div class="small text-secondary">{{ $match->lostReport->location?->name ?: ($match->lostReport->location_details ?: 'Boracay Island') }} · {{ $match->lostReport->occurred_date?->format('M d, Y') }}</div>
+                                            @if ($match->lostReport->contact_phone_enc)
+                                                @php $matchLostDigits = preg_replace('/[^0-9+]/', '', (string) $match->lostReport->contact_phone_enc); @endphp
+                                                <div class="small mt-1">
+                                                    <span class="text-secondary"><i class="bi bi-telephone me-1" aria-hidden="true"></i>{{ $match->lostReport->contact_phone_enc }}</span>
+                                                    @if ($matchLostDigits !== '')
+                                                        <a href="tel:{{ $matchLostDigits }}" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">{{ __('Call') }}</a>
+                                                        <a href="sms:{{ $matchLostDigits }}" class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none">{{ __('SMS') }}</a>
+                                                    @endif
+                                                </div>
+                                            @endif
                                         @endif
                                     </div>
                                 </div>
@@ -322,7 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </div>
                                 <div class="blf-scan-step-row" id="batchStep3">
                                     <i class="bi bi-circle text-secondary opacity-50"></i>
-                                    <span>Refreshing Item Matching Queue</span>
+                                    <span>Refreshing Item Matches</span>
                                 </div>
                             </div>
                         </div>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Services\Claims\ClaimService;
+use App\Services\MasterData\AdminListFilterService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,7 +18,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminClaimController extends Controller
 {
-    public function __construct(public ClaimService $claimService) {}
+    public function __construct(
+        public ClaimService $claimService,
+        public AdminListFilterService $listFilters,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -26,7 +30,7 @@ class AdminClaimController extends Controller
         $user = $request->user();
 
         $query = Claim::query()
-            ->with(['itemReport.barangay', 'itemReport.custodyOrganization', 'claimant'])
+            ->with(['itemReport.barangay', 'itemReport.custodyOrganization', 'claimant', 'lostReport'])
             ->latest('submitted_at');
 
         if (! $user->isPlatformSuperAdmin()) {
@@ -40,6 +44,9 @@ class AdminClaimController extends Controller
         if ($request->filled('status') && in_array($request->string('status')->toString(), ClaimStatus::values(), true)) {
             $query->where('status', $request->string('status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'submitted_at', true);
 
         $claims = $query->paginate(15)->withQueryString();
 
@@ -55,13 +62,16 @@ class AdminClaimController extends Controller
             'itemReport.barangay',
             'itemReport.custodyOrganization',
             'lostReport',
-            'claimant',
+            'claimant.identityVerifier',
             'decider',
             'evidence',
             'histories' => fn ($query) => $query->with('changer')->latest('created_at'),
+            'verificationAttempts' => fn ($query) => $query->with('verifier')->latest('attempted_at'),
         ]);
 
-        return view('admin.claims.show', compact('claim'));
+        $maxAttempts = $this->claimService->maxVerificationAttempts();
+
+        return view('admin.claims.show', compact('claim', 'maxAttempts'));
     }
 
     public function downloadEvidence(Claim $claim, ClaimEvidence $evidence): StreamedResponse
@@ -106,6 +116,7 @@ class AdminClaimController extends Controller
             'pickup_mode' => ['nullable', 'string', 'in:station_pickup,next_day_booth'],
             'pickup_location' => ['nullable', 'string', 'max:180'],
             'remarks' => ['nullable', 'string', 'max:500'],
+            'checklist' => ['nullable', 'array'],
         ]);
 
         $actor = $request->user();
@@ -119,6 +130,7 @@ class AdminClaimController extends Controller
                 request: $request,
                 pickupMode: $validated['pickup_mode'] ?? 'station_pickup',
                 pickupLocation: $validated['pickup_location'] ?? null,
+                checklist: is_array($validated['checklist'] ?? null) ? $validated['checklist'] : [],
             );
         } catch (RuntimeException $exception) {
             return redirect()->route('admin.claims.show', $claim)->withErrors(['claim' => $exception->getMessage()]);
@@ -133,12 +145,19 @@ class AdminClaimController extends Controller
 
         $validated = $request->validate([
             'remarks' => ['required', 'string', 'min:5', 'max:500'],
+            'checklist' => ['nullable', 'array'],
         ]);
 
         $actor = $request->user();
 
         try {
-            $this->claimService->reject($claim, $actor, $validated['remarks'], $request);
+            $this->claimService->reject(
+                claim: $claim,
+                actor: $actor,
+                remarks: $validated['remarks'],
+                request: $request,
+                checklist: is_array($validated['checklist'] ?? null) ? $validated['checklist'] : [],
+            );
         } catch (RuntimeException $exception) {
             return redirect()->route('admin.claims.show', $claim)->withErrors(['claim' => $exception->getMessage()]);
         }

@@ -6,7 +6,7 @@
 @section('breadcrumbs')
     <x-breadcrumbs :items="[
         ['label' => __('Workspace'), 'url' => route('admin.dashboard')],
-        ['label' => __('Reports Queue'), 'url' => route('admin.reports.index')],
+        ['label' => __('Reports Masterlist'), 'url' => route('admin.reports.index')],
         ['label' => $report->reference_no],
     ]" />
 @endsection
@@ -30,7 +30,7 @@
             </a>
         @endif
         <a href="{{ route('admin.reports.index') }}" class="btn btn-sm btn-light bg-white border text-navy">
-            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to Queue') }}
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ __('Back to Reports') }}
         </a>
     </div>
 @endsection
@@ -133,7 +133,7 @@
                                 </button>
                             </form>
                             <a href="{{ route('admin.matches.index') }}" class="small text-decoration-none fw-medium text-primary">
-                                {{ __('Open Match Queue') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                {{ __('Item Matches') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
                             </a>
                         </div>
                     @endif
@@ -189,9 +189,34 @@
                             <dd class="col-sm-9">{{ $report->finder_name }}</dd>
                         @endif
 
+                        @if ($report->reporter_id_verified && $report->reporter_id_type)
+                            <dt class="col-sm-3 text-secondary fw-normal">{{ __('Walk-In Valid ID') }}</dt>
+                            <dd class="col-sm-9">
+                                <span class="badge text-bg-success-subtle text-success border border-success-subtle me-1">
+                                    <i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>{{ __('Verified in Person') }}
+                                </span>
+                                {{ $report->reporter_id_type }}
+                                @if ($report->reporter_id_last4)
+                                    <span class="text-secondary">(****{{ $report->reporter_id_last4 }})</span>
+                                @endif
+                            </dd>
+                        @endif
+
                         @if ($report->reporter)
                             <dt class="col-sm-3 text-secondary fw-normal">{{ __('Submitted By') }}</dt>
                             <dd class="col-sm-9">{{ $report->reporter->name }} <span class="text-secondary">({{ $report->reporter->email }})</span></dd>
+                        @endif
+
+                        @if ($report->contact_phone_enc)
+                            @php $ownerTel = preg_replace('/[^0-9+]/', '', (string) $report->contact_phone_enc); @endphp
+                            <dt class="col-sm-3 text-secondary fw-normal">{{ __('Owner Contact No.') }}</dt>
+                            <dd class="col-sm-9">
+                                <strong class="text-navy">{{ $report->contact_phone_enc }}</strong>
+                                @if ($ownerTel !== '')
+                                    <a href="tel:{{ $ownerTel }}" class="btn btn-sm btn-outline-success py-0 px-2 ms-2" style="font-size: 0.74rem;">{{ __('Call') }}</a>
+                                    <a href="sms:{{ $ownerTel }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;">{{ __('SMS') }}</a>
+                                @endif
+                            </dd>
                         @endif
 
                         @if ($report->verifier)
@@ -232,6 +257,24 @@
                                             <div class="text-secondary" style="font-size: 0.72rem;">
                                                 {{ $image->width && $image->height ? $image->width.'×'.$image->height.'px · ' : '' }}{{ number_format(($image->size ?? 0) / 1024, 1) }} KB
                                             </div>
+                                            @if ($image->validation_status === App\Enums\ImageValidationStatus::Review && auth()->user()?->can('verify', $report))
+                                                <div class="d-flex gap-1 mt-2">
+                                                    <form method="POST" action="{{ route('admin.images.decide', $image) }}" class="flex-grow-1">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <input type="hidden" name="decision" value="overridden">
+                                                        <input type="hidden" name="redirect_to" value="report">
+                                                        <button type="submit" class="btn btn-outline-success btn-sm w-100 py-0" style="font-size: 0.72rem;">{{ __('Approve') }}</button>
+                                                    </form>
+                                                    <form method="POST" action="{{ route('admin.images.decide', $image) }}" class="flex-grow-1" data-confirm="{{ __('Reject this image and require replacement?') }}" data-confirm-title="{{ __('Reject Image') }}" data-confirm-button="{{ __('Reject') }}">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <input type="hidden" name="decision" value="rejected">
+                                                        <input type="hidden" name="redirect_to" value="report">
+                                                        <button type="submit" class="btn btn-outline-danger btn-sm w-100 py-0" style="font-size: 0.72rem;">{{ __('Reject') }}</button>
+                                                    </form>
+                                                </div>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
@@ -323,6 +366,17 @@
         </div>
 
         <div class="col-lg-4">
+            @if ($report->type === App\Enums\ReportType::Lost && (auth()->user()?->hasPermission('custody.manage') || auth()->user()?->hasPermission('report.verify')))
+                @include('admin.partials.owner-contact-card', [
+                    'title' => __('Owner Direct Contact'),
+                    'recipientName' => $report->reporter?->name,
+                    'phone' => $report->contact_phone_enc,
+                    'altContact' => null,
+                    'email' => $report->reporter?->email,
+                    'preferences' => $report->contact_preferences,
+                ])
+            @endif
+
             @if ($report->type === App\Enums\ReportType::Found && $report->item_status === App\Enums\ItemStatus::AwaitingTurnover && auth()->user()?->hasPermission('custody.manage'))
                 <div class="blf-panel-card p-3 mb-3">
                     <div class="d-flex align-items-center justify-content-between mb-2">

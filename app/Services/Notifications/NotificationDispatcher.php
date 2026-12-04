@@ -20,13 +20,14 @@ class NotificationDispatcher
         string $body,
         ?string $actionUrl = null,
         array $meta = [],
+        bool $databaseOnly = false,
     ): void {
         if (! $recipient instanceof User) {
             return;
         }
 
         $emailEnabled = (bool) $this->masterData->setting('notifications.email_enabled', false);
-        $channels = $emailEnabled ? ['database', 'mail'] : ['database'];
+        $channels = ($emailEnabled && ! $databaseOnly) ? ['database', 'mail'] : ['database'];
 
         $notification = new SystemEventNotification(
             eventKey: $eventKey,

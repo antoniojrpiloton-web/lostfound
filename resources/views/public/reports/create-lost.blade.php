@@ -113,21 +113,21 @@
                             <div class="row g-3 mb-3">
                                 <div class="col-md-4">
                                     <label for="brand" class="form-label small fw-medium">{{ __('Brand') }}</label>
-                                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm">
+                                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Apple, Samsung, Seiko, Nike') }}">
                                 </div>
                                 <div class="col-md-4">
                                     <label for="model" class="form-label small fw-medium">{{ __('Model') }}</label>
-                                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm">
+                                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. iPhone 15 Pro, Hero 12, Bifold') }}">
                                 </div>
                                 <div class="col-md-4">
                                     <label for="color" class="form-label small fw-medium">{{ __('Color') }}</label>
-                                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm">
+                                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Matte Black, Silver, Navy Blue') }}">
                                 </div>
                             </div>
 
                             <div class="mb-3">
                                 <label for="description" class="form-label small fw-medium">{{ __('Description') }} <span class="text-danger">*</span></label>
-                                <textarea id="description" name="description" rows="3" class="form-control form-control-sm @error('description') is-invalid @enderror" required>{{ old('description') }}</textarea>
+                                <textarea id="description" name="description" rows="3" class="form-control form-control-sm @error('description') is-invalid @enderror" placeholder="{{ __('Describe size, condition, markings, case/strap, or what was inside when lost (min. 10 characters)...') }}" required>{{ old('description') }}</textarea>
                                 @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
 

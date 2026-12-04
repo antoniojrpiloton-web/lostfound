@@ -18,6 +18,7 @@
         str_contains((string) $accept, 'image/')
         && ! str_contains((string) $accept, 'pdf')
     );
+    $yoloEnabled = $shouldValidate && (bool) app(\App\Services\MasterData\MasterDataCacheService::class)->setting('detection.yolo_enabled', false);
 @endphp
 
 <div
@@ -25,14 +26,28 @@
     data-dropzone-root
     @if($maxFiles) data-max-files="{{ $maxFiles }}" @endif
     @if($shouldValidate) data-validate-url="{{ route('api.images.precheck') }}" @endif
+    @if($yoloEnabled) data-detect-url="{{ route('api.images.detect') }}" @endif
 >
     @if ($label)
-        <label for="{{ $id }}" class="form-label small fw-medium">
-            {{ $label }}
-            @if ($required)
-                <span class="text-danger">*</span>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <label for="{{ $id }}" class="form-label small fw-medium mb-0">
+                {{ $label }}
+                @if ($required)
+                    <span class="text-danger">*</span>
+                @endif
+            </label>
+            @if ($yoloEnabled)
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;" data-camera-open>
+                    <i class="bi bi-camera-video me-1" aria-hidden="true"></i>{{ __('Use Camera') }}
+                </button>
             @endif
-        </label>
+        </div>
+    @elseif ($yoloEnabled)
+        <div class="d-flex justify-content-end mb-1">
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;" data-camera-open>
+                <i class="bi bi-camera-video me-1" aria-hidden="true"></i>{{ __('Use Camera') }}
+            </button>
+        </div>
     @endif
 
     <div class="blf-dropzone {{ $compact ? 'is-compact' : '' }} {{ $hasError ? 'border-danger' : '' }}" data-dropzone-area>

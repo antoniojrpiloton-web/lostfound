@@ -7,6 +7,12 @@
     <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Audit Logs')]]" />
 @endsection
 
+@section('actions')
+    <div class="d-flex flex-wrap gap-2">
+        @include('admin.partials.export-buttons', ['dataset' => 'audit_logs', 'filterForm' => '#auditFilterForm'])
+    </div>
+@endsection
+
 @section('content')
     <div class="blf-panel-card overflow-hidden">
         <form id="auditFilterForm" method="GET" action="{{ route('admin.audit_logs.index') }}" class="blf-table-toolbar">
@@ -14,14 +20,14 @@
                 <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
                 {{ __('Immutable activity trail recording verifications, match decisions, claims, custody transfers, and system actions.') }}
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <select name="action" class="form-select form-select-sm" style="width: auto;">
                     <option value="">{{ __('All Actions') }}</option>
                     @foreach ($actions as $action)
                         <option value="{{ $action }}" @selected(request('action') === $action)>{{ $action }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Filter') }}</button>
+                @include('admin.partials.date-category-filters', ['showCategory' => false])
             </div>
         </form>
 

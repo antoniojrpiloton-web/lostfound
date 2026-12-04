@@ -28,10 +28,10 @@
                 </a>
             @endif
             @if ($user->hasPermission('report.encode_on_behalf'))
-                <a href="{{ route('admin.lost.create') }}" class="btn btn-sm btn-outline-primary fw-medium px-3">
+                <a href="{{ route('admin.lost.create') }}" class="btn btn-sm btn-outline-primary fw-medium px-3" data-tour-target="admin-register-lost">
                     <i class="bi bi-megaphone me-1" aria-hidden="true"></i>{{ __('Register Lost Item') }}
                 </a>
-                <a href="{{ route('admin.found.create') }}" class="btn btn-sm btn-primary fw-medium px-3">
+                <a href="{{ route('admin.found.create') }}" class="btn btn-sm btn-primary fw-medium px-3" data-tour-target="admin-register-found">
                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ __('Register Found Item') }}
                 </a>
             @endif
@@ -75,7 +75,7 @@
             <x-kpi-card
                 :label="__('Recovered Items')"
                 :value="$stats['recovered']"
-                :subtitle="$stats['disposal_eligible'].' '.__('disposal queue').' · '.$stats['disposed'].' '.__('disposed')"
+                :subtitle="$stats['disposal_eligible'].' '.__('for disposal').' · '.$stats['disposed'].' '.__('disposed')"
                 :badge="__('Confirmed')"
                 icon="bi-bag-check"
                 tone="teal"

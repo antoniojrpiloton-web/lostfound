@@ -9,6 +9,7 @@ use App\Enums\MatchStatus;
 use App\Enums\ReportType;
 use App\Enums\VerificationStatus;
 use App\Models\Barangay;
+use App\Models\Category;
 use App\Models\Claim;
 use App\Models\ItemDisposal;
 use App\Models\ItemMatch;
@@ -217,6 +218,12 @@ class AnalyticsService
 
         if (! empty($filters['barangay_id'])) {
             $query->where('barangay_id', (int) $filters['barangay_id']);
+        }
+
+        if (! empty($filters['category_id'])) {
+            $catId = (int) $filters['category_id'];
+            $childIds = Category::query()->where('parent_id', $catId)->pluck('id')->all();
+            $query->whereIn('category_id', array_merge([$catId], $childIds));
         }
 
         if (! empty($filters['date_from'])) {

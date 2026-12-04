@@ -23,7 +23,7 @@ class AdminAnalyticsController extends Controller
     {
 
         $user = $request->user();
-        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id']);
+        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id', 'category_id']);
 
         $summary = $this->analytics->summary($user, $filters);
         $monthlyTrend = $this->analytics->monthlyTrend($user, 12, $filters);
@@ -52,7 +52,7 @@ class AdminAnalyticsController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermission('export.generate'), 403);
 
-        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id']);
+        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id', 'category_id']);
         $rows = $this->analytics->exportRows($user, $filters);
         $filename = 'boracay-lf-report-'.now()->format('Ymd-His').'.csv';
 
@@ -61,6 +61,8 @@ class AdminAnalyticsController extends Controller
             if ($handle === false) {
                 return;
             }
+
+            fwrite($handle, "\xEF\xBB\xBF");
 
             fputcsv($handle, [
                 'Reference No',
@@ -102,7 +104,7 @@ class AdminAnalyticsController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermission('export.generate'), 403);
 
-        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id']);
+        $filters = $request->only(['date_from', 'date_to', 'barangay_id', 'organization_id', 'category_id']);
         $summary = $this->analytics->summary($user, $filters);
         $barangayBreakdown = $this->analytics->barangayBreakdown($user, $filters);
         $institutionBreakdown = $this->analytics->institutionBreakdown($user, $filters);

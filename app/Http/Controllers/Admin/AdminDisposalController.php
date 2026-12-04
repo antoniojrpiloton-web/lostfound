@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ItemDisposal;
 use App\Models\ItemDisposalDocument;
 use App\Services\Disposals\DisposalService;
+use App\Services\MasterData\AdminListFilterService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +19,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminDisposalController extends Controller
 {
-    public function __construct(public DisposalService $disposalService) {}
+    public function __construct(
+        public DisposalService $disposalService,
+        public AdminListFilterService $listFilters,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -42,6 +46,9 @@ class AdminDisposalController extends Controller
         if ($status !== '' && in_array($status, DisposalStatus::values(), true)) {
             $query->where('status', $status);
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'eligible_on', false);
 
         $disposals = $query->paginate(15)->withQueryString();
 

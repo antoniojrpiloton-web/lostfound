@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Controllers\Public\UserVerificationController;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreAdminLostReportRequest extends FormRequest
 {
@@ -30,6 +32,9 @@ class StoreAdminLostReportRequest extends FormRequest
             'owner_name' => ['nullable', 'string', 'max:150'],
             'owner_email' => ['nullable', 'email', 'max:150'],
             'contact_phone' => ['nullable', 'string', 'max:40'],
+            'reporter_id_type' => ['required', 'string', 'max:60', Rule::in(UserVerificationController::ID_TYPES)],
+            'reporter_id_last4' => ['required', 'string', 'min:3', 'max:12'],
+            'reporter_id_verified' => ['required', 'accepted'],
             'reward_offered' => ['sometimes', 'boolean'],
             'reward_details' => ['nullable', 'string', 'max:255'],
             'remarks' => ['nullable', 'string', 'max:1000'],

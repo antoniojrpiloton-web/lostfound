@@ -154,6 +154,10 @@ class GoogleAuthService
             return;
         }
 
+        if (! $user->roles()->whereKey($role->id)->exists()) {
+            $user->assignRole($role);
+        }
+
         $organizationId = null;
         if ($matchedRoleKey !== 'platform_super_admin') {
             $defaultCode = (string) config('auth.auto_role_default_org_code', 'PNP-MALAY-BTAC');

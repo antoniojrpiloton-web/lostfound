@@ -44,7 +44,19 @@ class PublicClaimController extends Controller
             ->limit(25)
             ->get();
 
-        return view('public.claims.create', compact('report', 'myLostReports'));
+        $maxAttempts = $this->claimService->maxVerificationAttempts();
+        $attemptsUsed = $this->claimService->attemptsUsedForItem($user, $report);
+        $remainingAttempts = $this->claimService->remainingVerificationAttempts($user, $report);
+        $requireVerifiedUser = $this->claimService->requireVerifiedUserForClaim();
+
+        return view('public.claims.create', compact(
+            'report',
+            'myLostReports',
+            'maxAttempts',
+            'attemptsUsed',
+            'remainingAttempts',
+            'requireVerifiedUser',
+        ));
     }
 
     public function store(StoreClaimRequest $request, string $referenceNo): RedirectResponse
@@ -99,9 +111,12 @@ class PublicClaimController extends Controller
             'lostReport',
             'evidence',
             'histories' => fn ($query) => $query->with('changer')->latest('created_at'),
+            'verificationAttempts' => fn ($query) => $query->with('verifier')->latest('attempted_at'),
         ]);
 
-        return view('public.claims.show', compact('claim'));
+        $maxAttempts = $this->claimService->maxVerificationAttempts();
+
+        return view('public.claims.show', compact('claim', 'maxAttempts'));
     }
 
     public function downloadEvidence(Claim $claim, ClaimEvidence $evidence): StreamedResponse

@@ -24,7 +24,10 @@
             <div class="blf-panel-card p-4 mb-3 small">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="fw-semibold text-navy">{{ __('Claim Details') }}</span>
-                    <x-status-badge :status="$claim->status" />
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-light text-navy border font-monospace">{{ __('Attempt :n / :max', ['n' => $claim->attempt_number ?? 1, 'max' => $maxAttempts]) }}</span>
+                        <x-status-badge :status="$claim->status" />
+                    </div>
                 </div>
 
                 <dl class="row mb-0">
@@ -84,6 +87,30 @@
         </div>
 
         <div class="col-lg-4">
+            <div class="blf-panel-card mb-3">
+                <div class="px-3 py-2 border-bottom">
+                    <span class="small fw-semibold text-navy">{{ __('Verification Attempts Log') }}</span>
+                </div>
+                <div class="list-group list-group-flush">
+                    @forelse ($claim->verificationAttempts as $attempt)
+                        <div class="list-group-item px-3 py-2 small">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-medium text-navy">{{ __('Attempt #:n', ['n' => $attempt->attempt_number]) }} · {{ str_replace('_', ' ', ucfirst($attempt->action)) }}</span>
+                                <span class="text-secondary" style="font-size: 0.72rem;">{{ $attempt->attempted_at?->format('M d, Y H:i') }}</span>
+                            </div>
+                            @if ($attempt->score !== null)
+                                <div class="text-secondary" style="font-size: 0.75rem;">{{ __('Verification Score:') }} <strong>{{ $attempt->score }}%</strong></div>
+                            @endif
+                            @if ($attempt->remarks)
+                                <div class="text-secondary">{{ $attempt->remarks }}</div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="p-3 small text-secondary">{{ __('No verification attempts recorded yet.') }}</div>
+                    @endforelse
+                </div>
+            </div>
+
             <div class="blf-panel-card">
                 <div class="px-3 py-2 border-bottom">
                     <span class="small fw-semibold text-navy">{{ __('Claim History') }}</span>

@@ -336,7 +336,13 @@ class VisualSearchService
             if ($orgScopeUser instanceof User) {
                 $query->visibleTo($orgScopeUser);
             } else {
-                $query->publiclyVisible();
+                $query->publiclyVisible()
+                    ->whereNotIn('item_status', [
+                        ItemStatus::Returned->value,
+                        ItemStatus::Resolved->value,
+                        ItemStatus::Closed->value,
+                        ItemStatus::Disposed->value,
+                    ]);
             }
 
             if ($type !== null && in_array($type, ReportType::values(), true)) {

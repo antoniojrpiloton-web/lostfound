@@ -74,13 +74,23 @@
             <h2 class="h6 fw-semibold text-navy mb-0">{{ __('Complete Found Item Record') }}</h2>
         </div>
 
+        @if ($errors->any())
+            <div class="alert alert-danger small mb-3">
+                <ul class="mb-0 ps-3">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <form method="POST" action="{{ route('admin.found.store') }}" enctype="multipart/form-data">
             @csrf
 
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <label for="item_name" class="form-label small fw-medium">{{ __('Item Name') }} <span class="text-danger">*</span></label>
-                    <input id="item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control form-control-sm" required>
+                    <input id="item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Black Leather Wallet, iPhone 15 Pro, AirPods Pro') }}" required>
                 </div>
                 <div class="col-md-6">
                     <label for="category_id" class="form-label small fw-medium">{{ __('Category') }} <span class="text-danger">*</span></label>
@@ -93,21 +103,21 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <label for="brand" class="form-label small fw-medium">{{ __('Brand') }}</label>
-                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm">
+                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Apple, Samsung, Seiko, Nike') }}">
                 </div>
                 <div class="col-md-4">
                     <label for="model" class="form-label small fw-medium">{{ __('Model') }}</label>
-                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm">
+                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. iPhone 15 Pro, Hero 12, Bifold') }}">
                 </div>
                 <div class="col-md-4">
                     <label for="color" class="form-label small fw-medium">{{ __('Color') }}</label>
-                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm">
+                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Matte Black, Silver, Navy Blue') }}">
                 </div>
             </div>
 
             <div class="mb-3">
                 <label for="description" class="form-label small fw-medium">{{ __('Description') }} <span class="text-danger">*</span></label>
-                <textarea id="description" name="description" rows="3" class="form-control form-control-sm" required>{{ old('description') }}</textarea>
+                <textarea id="description" name="description" rows="3" class="form-control form-control-sm" placeholder="{{ __('Describe condition, size, visible markings, case/strap, or enclosed items (min. 10 characters)...') }}" required>{{ old('description') }}</textarea>
             </div>
 
             <div class="row g-3 mb-3">
@@ -154,13 +164,15 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <label for="finder_name" class="form-label small fw-medium">{{ __('Finder / Surrenderer Name') }} <span class="text-danger">*</span></label>
-                    <input id="finder_name" name="finder_name" type="text" value="{{ old('finder_name') }}" class="form-control form-control-sm" required>
+                    <input id="finder_name" name="finder_name" type="text" value="{{ old('finder_name') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Juan Dela Cruz (or Tourist / Resort Staff)') }}" required>
                 </div>
                 <div class="col-md-6">
                     <label for="finder_contact" class="form-label small fw-medium">{{ __('Finder Contact (Encrypted)') }}</label>
-                    <input id="finder_contact" name="finder_contact" type="text" value="{{ old('finder_contact') }}" class="form-control form-control-sm">
+                    <input id="finder_contact" name="finder_contact" type="text" value="{{ old('finder_contact') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. +63 917 123 4567') }}">
                 </div>
             </div>
+
+            @include('admin.reports.partials.walkin-id-fields', ['presenterLabel' => __('finder / surrenderer'), 'idTypes' => $idTypes])
 
             <div class="mb-3">
                 <x-dropzone

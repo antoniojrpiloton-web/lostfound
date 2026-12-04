@@ -147,6 +147,38 @@ class MasterDataTest extends TestCase
         $this->assertSame(240, $cache->setting('disposal.retention_days', null, refresh: true));
     }
 
+    public function test_super_admin_can_update_system_settings_via_json_ajax(): void
+    {
+        $superAdmin = $this->createUserWithRole('platform_super_admin');
+        $cache = app(MasterDataCacheService::class);
+
+        $boolSetting = SystemSetting::query()->where('key', 'detection.yolo_enabled')->firstOrFail();
+
+        $this->actingAs($superAdmin)
+            ->putJson(route('admin.settings.update', $boolSetting), [
+                'value' => '0',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'System setting updated.')
+            ->assertJsonPath('setting.key', 'detection.yolo_enabled')
+            ->assertJsonPath('setting.value.value', false)
+            ->assertJsonPath('setting.display_value', 'false');
+
+        $this->assertFalse((bool) $cache->setting('detection.yolo_enabled'));
+
+        $scalarSetting = SystemSetting::query()->where('key', 'disposal.retention_days')->firstOrFail();
+
+        $this->actingAs($superAdmin)
+            ->putJson(route('admin.settings.update', $scalarSetting), [
+                'value' => '195',
+            ])
+            ->assertOk()
+            ->assertJsonPath('setting.value.value', 195)
+            ->assertJsonPath('setting.display_value', '195');
+
+        $this->assertSame(195, $cache->setting('disposal.retention_days'));
+    }
+
     public function test_institution_staff_cannot_access_master_data_management(): void
     {
         $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();

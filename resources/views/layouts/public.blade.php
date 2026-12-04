@@ -50,27 +50,27 @@
                 <div class="collapse navbar-collapse" id="publicNavbarCollapse">
                     <ul class="navbar-nav me-auto align-items-lg-center gap-1 my-2 my-lg-0">
                         <li class="nav-item">
-                            <a href="{{ route('home') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('home') ? 'active fw-semibold' : '' }}">
+                            <a href="{{ route('home') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('home') ? 'active fw-semibold' : '' }}" data-tour-target="public-home">
                                 {{ __('Home') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('public.items.index') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.items.*') ? 'active fw-semibold' : '' }}">
+                            <a href="{{ route('public.items.index') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.items.*') ? 'active fw-semibold' : '' }}" data-tour-target="public-browse">
                                 {{ __('Browse') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('reports.lost.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.lost.*') ? 'active fw-semibold' : '' }}">
+                            <a href="{{ route('reports.lost.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.lost.*') ? 'active fw-semibold' : '' }}" data-tour-target="public-report-lost">
                                 {{ __('Report Lost') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('reports.found.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.found.*') ? 'active fw-semibold' : '' }}">
+                            <a href="{{ route('reports.found.create') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('reports.found.*') ? 'active fw-semibold' : '' }}" data-tour-target="public-report-found">
                                 {{ __('Report Found') }}
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a href="{{ route('public.help') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.help') ? 'active fw-semibold' : '' }}">
+                            <a href="{{ route('public.help') }}" class="nav-link px-2 px-xl-3 py-1 rounded-2 small fw-medium text-nowrap {{ request()->routeIs('public.help') ? 'active fw-semibold' : '' }}" data-tour-target="public-help">
                                 {{ __('Help') }}
                             </a>
                         </li>
@@ -83,8 +83,13 @@
                             <kbd class="bg-white text-primary border-0 px-1" style="font-size: 0.65rem;">Ctrl K</kbd>
                         </button>
 
+                        <button type="button" class="btn btn-sm blf-nav-glass-btn d-inline-flex align-items-center gap-1 px-2 text-nowrap" data-open-onboarding="public" title="{{ __('Open Portal Onboarding Guide') }}">
+                            <i class="bi bi-compass" aria-hidden="true"></i>
+                            <span class="small d-none d-xl-inline">{{ __('Guide') }}</span>
+                        </button>
+
                         <div class="dropdown">
-                            <button class="btn btn-sm blf-nav-glass-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="btn btn-sm blf-nav-glass-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-tour-target="public-lang">
                                 <i class="bi bi-translate me-1" aria-hidden="true"></i>{{ $supportedLocales[app()->getLocale()]['short'] ?? strtoupper(app()->getLocale()) }}
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
@@ -104,7 +109,7 @@
                                 $publicRecentNotifications = $authUser->unreadNotifications()->latest()->limit(5)->get();
                             @endphp
                             <div class="dropdown">
-                                <button type="button" class="btn btn-sm blf-nav-glass-btn rounded-circle d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}">
+                                <button type="button" class="btn btn-sm blf-nav-glass-btn rounded-circle d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}" data-tour-target="public-notifications">
                                     <i class="bi bi-bell" aria-hidden="true"></i>
                                     @if ($publicUnreadCount > 0)
                                         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.62rem;">{{ $publicUnreadCount > 9 ? '9+' : $publicUnreadCount }}</span>
@@ -133,13 +138,13 @@
                             </div>
 
                             @if ($authUser->isInstitutionalUser())
-                                <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-light text-primary fw-semibold d-inline-flex align-items-center gap-1 text-nowrap">
+                                <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-light text-primary fw-semibold d-inline-flex align-items-center gap-1 text-nowrap" data-tour-target="public-admin-btn">
                                     <i class="bi bi-speedometer2" aria-hidden="true"></i>{{ __('Admin') }}
                                 </a>
                             @endif
 
                             <div class="dropdown">
-                                <button type="button" class="btn btn-sm p-0 border-0 bg-transparent d-flex align-items-center" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('User menu') }}">
+                                <button type="button" class="btn btn-sm p-0 border-0 bg-transparent d-flex align-items-center" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('User menu') }}" data-tour-target="public-user-menu">
                                     @if ($authUser->avatar_url)
                                         <img src="{{ $authUser->avatar_url }}" alt="" class="blf-avatar">
                                     @else
@@ -164,6 +169,13 @@
                                             <i class="bi bi-patch-check me-2" aria-hidden="true"></i>{{ __('My Claims') }}
                                         </a>
                                     </li>
+                                    <li>
+                                        @php $navIdStatus = $authUser->identity_verification_status ?? \App\Enums\IdentityVerificationStatus::Unverified; @endphp
+                                        <a class="dropdown-item small d-flex align-items-center justify-content-between gap-2" href="{{ route('verification.show') }}">
+                                            <span><i class="bi bi-person-badge me-2" aria-hidden="true"></i>{{ __('Identity Verification') }}</span>
+                                            <span class="badge {{ $navIdStatus->badgeClass() }}" style="font-size: 0.65rem;">{{ __($navIdStatus->label()) }}</span>
+                                        </a>
+                                    </li>
                                     @if ($authUser->isInstitutionalUser())
                                         <li>
                                             <a class="dropdown-item small" href="{{ route('admin.dashboard') }}">
@@ -182,7 +194,7 @@
                                 </ul>
                             </div>
                         @else
-                            <a href="{{ route('login') }}" class="btn btn-sm btn-light text-primary fw-semibold px-3 shadow-sm">
+                            <a href="{{ route('login') }}" class="btn btn-sm btn-light text-primary fw-semibold px-3 shadow-sm" data-tour-target="public-login">
                                 <i class="bi bi-google me-1" aria-hidden="true"></i>{{ __('Sign In with Google') }}
                             </a>
                         @endauth
@@ -222,6 +234,10 @@
     <x-toast-stack />
     <x-confirm-modal />
     <x-smart-search-modal />
+    <x-onboarding-modal portal="public" />
+    @if ((bool) app(\App\Services\MasterData\MasterDataCacheService::class)->setting('detection.yolo_enabled', false))
+        <x-camera-detector-modal />
+    @endif
     @stack('scripts')
 </body>
 </html>

@@ -1,12 +1,12 @@
 @extends('layouts.admin')
 
-@section('eyebrow', __('Reports Queue'))
+@section('eyebrow', __('Reports Masterlist'))
 @section('title', __('Edit Report :ref', ['ref' => $report->reference_no]))
 
 @section('breadcrumbs')
     <x-breadcrumbs :items="[
         ['label' => __('Workspace'), 'url' => route('admin.dashboard')],
-        ['label' => __('Reports Queue'), 'url' => route('admin.reports.index')],
+        ['label' => __('Reports Masterlist'), 'url' => route('admin.reports.index')],
         ['label' => $report->reference_no, 'url' => route('admin.reports.show', $report)],
         ['label' => __('Edit')],
     ]" />

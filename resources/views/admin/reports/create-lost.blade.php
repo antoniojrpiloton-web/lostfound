@@ -4,7 +4,7 @@
 @section('title', __('Register Lost Item (Desk Encoding)'))
 
 @section('breadcrumbs')
-    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Reports Queue'), 'url' => route('admin.reports.index')], ['label' => __('Register Lost Item')]]" />
+    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Reports Masterlist'), 'url' => route('admin.reports.index')], ['label' => __('Register Lost Item')]]" />
 @endsection
 
 @section('content')
@@ -89,7 +89,7 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
                     <label for="lost_item_name" class="form-label small fw-medium">{{ __('Item Name') }} <span class="text-danger">*</span></label>
-                    <input id="lost_item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control form-control-sm @error('item_name') is-invalid @enderror" required>
+                    <input id="lost_item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control form-control-sm @error('item_name') is-invalid @enderror" placeholder="{{ __('e.g. Black Leather Wallet, iPhone 15 Pro, AirPods Pro') }}" required>
                     @error('item_name') <div class="invalid-feedback">{{ $message }}</div> @enderror
                 </div>
                 <div class="col-md-6">
@@ -110,21 +110,21 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <label for="lost_brand" class="form-label small fw-medium">{{ __('Brand') }}</label>
-                    <input id="lost_brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm">
+                    <input id="lost_brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Apple, Samsung, Seiko, Nike') }}">
                 </div>
                 <div class="col-md-4">
                     <label for="lost_model" class="form-label small fw-medium">{{ __('Model') }}</label>
-                    <input id="lost_model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm">
+                    <input id="lost_model" name="model" type="text" value="{{ old('model') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. iPhone 15 Pro, Hero 12, Bifold') }}">
                 </div>
                 <div class="col-md-4">
                     <label for="lost_color" class="form-label small fw-medium">{{ __('Color') }}</label>
-                    <input id="lost_color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm">
+                    <input id="lost_color" name="color" type="text" value="{{ old('color') }}" class="form-control form-control-sm" placeholder="{{ __('e.g. Matte Black, Silver, Navy Blue') }}">
                 </div>
             </div>
 
             <div class="mb-3">
                 <label for="lost_description" class="form-label small fw-medium">{{ __('Description') }} <span class="text-danger">*</span></label>
-                <textarea id="lost_description" name="description" rows="3" class="form-control form-control-sm @error('description') is-invalid @enderror" required>{{ old('description') }}</textarea>
+                <textarea id="lost_description" name="description" rows="3" class="form-control form-control-sm @error('description') is-invalid @enderror" placeholder="{{ __('Describe size, condition, markings, case/strap, or what was inside when lost (min. 10 characters)...') }}" required>{{ old('description') }}</textarea>
                 @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
 
@@ -178,6 +178,8 @@
                     <input id="lost_contact_phone" name="contact_phone" type="text" value="{{ old('contact_phone') }}" class="form-control form-control-sm" placeholder="+63 9xx xxx xxxx">
                 </div>
             </div>
+
+            @include('admin.reports.partials.walkin-id-fields', ['presenterLabel' => __('walk-in reporter / owner'), 'idTypes' => $idTypes])
 
             <div class="row g-3 mb-3 align-items-end">
                 <div class="col-md-4">

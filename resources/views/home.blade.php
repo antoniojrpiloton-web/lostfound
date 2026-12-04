@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="small text-secondary mb-3 flex-grow-1">${[item.type_label, item.category, item.location, item.occurred_date].filter(Boolean).join(' · ')}</div>
                             <div class="d-flex gap-2 pt-2 border-top">
                                 <a href="${item.url}" class="btn btn-sm btn-outline-primary flex-grow-1">View Details</a>
-                                ${item.claim_url ? `<a href="${item.claim_url}" class="btn btn-sm btn-primary flex-grow-1">Claim</a>` : ''}
+                                ${item.action_url ? `<a href="${item.action_url}" class="btn btn-sm btn-primary flex-grow-1">${item.action_label || 'Claim'}</a>` : (item.claim_url ? `<a href="${item.claim_url}" class="btn btn-sm btn-primary flex-grow-1">Claim</a>` : '')}
                             </div>
                         </div>
                     </div>

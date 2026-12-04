@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Public;
 
-use App\Enums\ImageValidationStatus;
 use App\Enums\ItemStatus;
 use App\Enums\ReportType;
+use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ItemImage;
 use App\Models\ItemReport;
@@ -86,7 +86,13 @@ class SmartSearchController extends Controller
         if ($useOrgScope && $user instanceof User) {
             $query->visibleTo($user);
         } else {
-            $query->publiclyVisible();
+            $query->publiclyVisible()
+                ->whereNotIn('item_status', [
+                    ItemStatus::Returned->value,
+                    ItemStatus::Resolved->value,
+                    ItemStatus::Closed->value,
+                    ItemStatus::Disposed->value,
+                ]);
         }
 
         if ($type !== null && in_array($type, ReportType::values(), true)) {
@@ -116,9 +122,23 @@ class SmartSearchController extends Controller
     protected function formatItem(ItemReport $report, ?int $score, bool $adminLink, ?array $breakdown = null): array
     {
         $imageUrl = $this->resolveThumbnailUrl($report, $adminLink);
-        $canClaim = ! $adminLink
-            && $report->type === ReportType::Found
-            && in_array($report->item_status, [ItemStatus::InCustody, ItemStatus::ClaimPending], true);
+        $canClaim = ! $adminLink && $report->isClaimable();
+
+        $actionUrl = null;
+        $actionLabel = null;
+
+        if ($canClaim) {
+            $actionUrl = route('claims.create', $report->reference_no);
+            $actionLabel = 'Claim';
+        } elseif (
+            ! $adminLink
+            && $report->type === ReportType::Lost
+            && $report->verification_status === VerificationStatus::Verified
+            && $report->item_status === ItemStatus::Open
+        ) {
+            $actionUrl = route('reports.found.create');
+            $actionLabel = 'I Found This';
+        }
 
         return [
             'reference_no' => $report->reference_no,
@@ -136,7 +156,9 @@ class SmartSearchController extends Controller
             'breakdown' => $breakdown,
             'image_url' => $imageUrl,
             'url' => $adminLink ? route('admin.reports.show', $report) : route('public.items.show', $report->reference_no),
-            'claim_url' => $canClaim ? route('claims.create', $report->reference_no) : null,
+            'claim_url' => $canClaim ? $actionUrl : null,
+            'action_url' => $actionUrl,
+            'action_label' => $actionLabel,
         ];
     }
 
@@ -148,12 +170,7 @@ class SmartSearchController extends Controller
         }
 
         if (! $adminLink) {
-
-            $publicImg = $images
-                ->filter(fn (ItemImage $img): bool => $img->public_path !== null
-                    && in_array($img->validation_status, [ImageValidationStatus::Passed, ImageValidationStatus::Overridden], true))
-                ->sortByDesc('is_primary')
-                ->first();
+            $publicImg = $report->publicCoverImage();
 
             return $publicImg !== null ? route('public.items.image', [$report->reference_no, $publicImg]) : null;
         }

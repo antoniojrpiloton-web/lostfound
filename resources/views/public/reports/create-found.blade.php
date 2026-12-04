@@ -91,7 +91,7 @@
                             <div class="row g-3 mb-3">
                                 <div class="col-md-7">
                                     <label for="item_name" class="form-label small fw-medium">{{ __('Item Name') }} <span class="text-danger">*</span></label>
-                                    <input id="item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control @error('item_name') is-invalid @enderror" required>
+                                    <input id="item_name" name="item_name" type="text" value="{{ old('item_name') }}" class="form-control @error('item_name') is-invalid @enderror" placeholder="{{ __('e.g. Black Leather Wallet, iPhone 15 Pro, AirPods Pro') }}" required>
                                     @error('item_name') <div class="invalid-feedback">{{ $message }}</div> @enderror
                                 </div>
                                 <div class="col-md-5">
@@ -106,27 +106,27 @@
                             <div class="row g-3 mb-3">
                                 <div class="col-md-4">
                                     <label for="brand" class="form-label small fw-medium">{{ __('Brand') }}</label>
-                                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control">
+                                    <input id="brand" name="brand" type="text" value="{{ old('brand') }}" class="form-control" placeholder="{{ __('e.g. Apple, Samsung, Seiko, Nike') }}">
                                 </div>
                                 <div class="col-md-4">
                                     <label for="model" class="form-label small fw-medium">{{ __('Model') }}</label>
-                                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control">
+                                    <input id="model" name="model" type="text" value="{{ old('model') }}" class="form-control" placeholder="{{ __('e.g. iPhone 15 Pro, Hero 12, Bifold') }}">
                                 </div>
                                 <div class="col-md-4">
                                     <label for="color" class="form-label small fw-medium">{{ __('Color') }}</label>
-                                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control">
+                                    <input id="color" name="color" type="text" value="{{ old('color') }}" class="form-control" placeholder="{{ __('e.g. Matte Black, Silver, Navy Blue') }}">
                                 </div>
                             </div>
 
                             <div class="mb-3">
                                 <label for="description" class="form-label small fw-medium">{{ __('Description') }} <span class="text-danger">*</span></label>
-                                <textarea id="description" name="description" rows="3" class="form-control @error('description') is-invalid @enderror" required>{{ old('description') }}</textarea>
+                                <textarea id="description" name="description" rows="3" class="form-control @error('description') is-invalid @enderror" placeholder="{{ __('Describe condition, size, visible markings, case/strap, or enclosed items (min. 10 characters)...') }}" required>{{ old('description') }}</textarea>
                                 @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
 
                             <div class="mb-4">
                                 <label for="distinguishing_features" class="form-label small fw-medium">{{ __('Distinguishing Features') }}</label>
-                                <textarea id="distinguishing_features" name="distinguishing_features" rows="2" class="form-control">{{ old('distinguishing_features') }}</textarea>
+                                <textarea id="distinguishing_features" name="distinguishing_features" rows="2" class="form-control" placeholder="{{ __('e.g. Scratches, stickers, engravings, case color, or contents') }}">{{ old('distinguishing_features') }}</textarea>
                             </div>
 
                             <h2 class="h6 text-navy border-bottom pb-2 mb-3">{{ __('Where Found & Custody Institution') }}</h2>
@@ -187,7 +187,7 @@
                             <div class="row g-3 mb-4">
                                 <div class="col-md-6">
                                     <label for="finder_name" class="form-label small fw-medium">{{ __('Finder Name') }}</label>
-                                    <input id="finder_name" name="finder_name" type="text" value="{{ old('finder_name', auth()->user()->name) }}" class="form-control">
+                                    <input id="finder_name" name="finder_name" type="text" value="{{ old('finder_name', auth()->user()->name) }}" class="form-control" placeholder="{{ __('e.g. Juan Dela Cruz') }}">
                                 </div>
                                 <div class="col-md-6">
                                     <label for="finder_contact" class="form-label small fw-medium">{{ __('Finder Contact Number (Private · For Police Booth Coordination)') }} <span class="text-danger">*</span></label>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ItemRecovery;
 use App\Services\Claims\RecoveryService;
+use App\Services\MasterData\AdminListFilterService;
 use App\Services\Reports\OfficialPdfService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class AdminRecoveryController extends Controller
     public function __construct(
         public RecoveryService $recoveryService,
         public OfficialPdfService $pdfService,
+        public AdminListFilterService $listFilters,
     ) {}
 
     public function index(Request $request): View
@@ -34,7 +36,10 @@ class AdminRecoveryController extends Controller
             $query->where('organization_id', $user->organizationId());
         }
 
-        $recoveries = $query->paginate(15);
+        $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'turnover_at', true);
+
+        $recoveries = $query->paginate(15)->withQueryString();
 
         return view('admin.recoveries.index', compact('recoveries'));
     }

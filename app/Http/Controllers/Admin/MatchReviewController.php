@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ItemMatch;
 use App\Models\ItemReport;
 use App\Services\Audit\AuditService;
+use App\Services\MasterData\AdminListFilterService;
 use App\Services\Matching\ItemMatchingService;
 use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,7 @@ class MatchReviewController extends Controller
         public ItemMatchingService $matchingService,
         public AuditService $auditService,
         public NotificationDispatcher $notifications,
+        public AdminListFilterService $listFilters,
     ) {}
 
     public function index(Request $request): View
@@ -58,6 +60,9 @@ class MatchReviewController extends Controller
         if ($request->filled('status') && in_array($request->string('status')->toString(), MatchStatus::values(), true)) {
             $query->where('status', $request->string('status')->toString());
         }
+
+        $this->listFilters->applyCategoryFilter($query, $request, ['lostReport', 'foundReport']);
+        $this->listFilters->applyDateRangeFilter($query, $request, 'created_at', true);
 
         $matches = $query->paginate(15)->withQueryString();
 

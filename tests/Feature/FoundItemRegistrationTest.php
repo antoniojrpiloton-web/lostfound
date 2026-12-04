@@ -94,6 +94,19 @@ class FoundItemRegistrationTest extends TestCase
         $category = Category::query()->where('slug', 'wallets-purses')->firstOrFail();
         $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
 
+        // Walk-in desk found report must require Valid ID inspection before recording
+        $this->actingAs($staff)
+            ->post(route('admin.found.store'), [
+                'item_name' => 'Passport Without ID Check',
+                'category_id' => $category->id,
+                'description' => 'Attempted walk-in recording without presenting Valid ID.',
+                'occurred_date' => now()->toDateString(),
+                'barangay_id' => $barangay->id,
+                'finder_name' => 'Walk-in Finder',
+                'photos' => [UploadedFile::fake()->image('bag.jpg', 640, 480)],
+            ])
+            ->assertSessionHasErrors(['reporter_id_type', 'reporter_id_last4', 'reporter_id_verified']);
+
         $this->actingAs($staff)
             ->post(route('admin.found.store'), [
                 'item_name' => 'Passport Without Photo',
@@ -102,6 +115,9 @@ class FoundItemRegistrationTest extends TestCase
                 'occurred_date' => now()->toDateString(),
                 'barangay_id' => $barangay->id,
                 'finder_name' => 'Walk-in Finder',
+                'reporter_id_type' => 'PhilSys National ID',
+                'reporter_id_last4' => '4821',
+                'reporter_id_verified' => '1',
                 'photo_exception_reason' => 'Sensitive document',
             ])
             ->assertSessionHasErrors(['photo_exception_reason', 'photos']);
@@ -114,12 +130,18 @@ class FoundItemRegistrationTest extends TestCase
                 'occurred_date' => now()->toDateString(),
                 'barangay_id' => $barangay->id,
                 'finder_name' => 'Boatman Pedro',
+                'reporter_id_type' => 'PhilSys National ID',
+                'reporter_id_last4' => '4821',
+                'reporter_id_verified' => '1',
                 'photos' => [UploadedFile::fake()->image('bag.jpg', 640, 480)],
             ])
             ->assertRedirect(route('admin.dashboard'));
 
         $report = ItemReport::query()->where('item_name', 'Black Dry Bag')->firstOrFail();
         $this->assertSame(ItemStatus::InCustody, $report->item_status);
+        $this->assertTrue($report->reporter_id_verified);
+        $this->assertSame('PhilSys National ID', $report->reporter_id_type);
+        $this->assertSame('4821', $report->reporter_id_last4);
         $this->assertNotNull($report->received_at);
         $this->assertSame($balabag->id, $report->custody_organization_id);
         $this->assertCount(1, $report->custodyRecords);
@@ -141,6 +163,9 @@ class FoundItemRegistrationTest extends TestCase
                 'occurred_date' => now()->toDateString(),
                 'barangay_id' => $barangay->id,
                 'finder_name' => 'Hotel Front Desk',
+                'reporter_id_type' => "Driver's License",
+                'reporter_id_last4' => '9912',
+                'reporter_id_verified' => '1',
                 'photo_exception_reason' => 'Sealed government passport — privacy restriction',
             ])
             ->assertRedirect(route('admin.dashboard'));

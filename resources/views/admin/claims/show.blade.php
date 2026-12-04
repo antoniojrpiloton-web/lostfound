@@ -6,7 +6,7 @@
 @section('breadcrumbs')
     <x-breadcrumbs :items="[
         ['label' => __('Workspace'), 'url' => route('admin.dashboard')],
-        ['label' => __('Claims Queue'), 'url' => route('admin.claims.index')],
+        ['label' => __('Claims'), 'url' => route('admin.claims.index')],
         ['label' => $claim->reference_no],
     ]" />
 @endsection
@@ -17,12 +17,25 @@
             <div class="blf-panel-card p-4 mb-3 small">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <span class="fw-semibold text-navy">{{ __('Ownership Proof & Private Evidence') }}</span>
-                    <x-status-badge :status="$claim->status" />
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-light text-navy border font-monospace">{{ __('Attempt :n / :max', ['n' => $claim->attempt_number ?? 1, 'max' => $maxAttempts]) }}</span>
+                        @if ($claim->verification_score !== null)
+                            <span class="badge {{ $claim->verification_score >= 75 ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis' }} border">{{ __('Score:') }} {{ $claim->verification_score }}%</span>
+                        @endif
+                        <x-status-badge :status="$claim->status" />
+                    </div>
                 </div>
 
                 <dl class="row mb-0">
                     <dt class="col-sm-4 text-secondary fw-normal">{{ __('Claimant') }}</dt>
-                    <dd class="col-sm-8 fw-medium text-navy">{{ $claim->claimant?->name }} ({{ $claim->claimant?->email }})</dd>
+                    <dd class="col-sm-8 fw-medium text-navy">
+                        {{ $claim->claimant?->name }} ({{ $claim->claimant?->email }})
+                        @php $claimantIdStatus = $claim->claimant?->identity_verification_status ?? \App\Enums\IdentityVerificationStatus::Unverified; @endphp
+                        <span class="badge {{ $claimantIdStatus->badgeClass() }} ms-1">{{ __($claimantIdStatus->label()) }}</span>
+                        @if ($claim->claimant?->identity_document_path)
+                            <a href="{{ route('admin.user_verifications.document', $claim->claimant) }}" target="_blank" class="btn btn-sm btn-link p-0 ms-1">{{ __('Inspect Valid ID') }}</a>
+                        @endif
+                    </dd>
 
                     <dt class="col-sm-4 text-secondary fw-normal">{{ __('Found Item') }}</dt>
                     <dd class="col-sm-8">{{ $claim->itemReport?->item_name }} (<code>{{ $claim->itemReport?->reference_no }}</code>)</dd>
@@ -36,6 +49,28 @@
                     @if ($claim->lostReport)
                         <dt class="col-sm-4 text-secondary fw-normal">{{ __('Linked Lost Report') }}</dt>
                         <dd class="col-sm-8"><code>{{ $claim->lostReport->reference_no }}</code> — {{ $claim->lostReport->item_name }}</dd>
+                    @endif
+
+                    @php
+                        $claimantPhone = $claim->contact_phone_enc ?: $claim->lostReport?->contact_phone_enc;
+                        $claimantTel = preg_replace('/[^0-9+]/', '', (string) ($claimantPhone ?? ''));
+                    @endphp
+                    @if ($claimantPhone || $claim->alternate_contact_enc)
+                        <dt class="col-sm-4 text-secondary fw-normal">{{ __('Other Contact Channels') }}</dt>
+                        <dd class="col-sm-8">
+                            @if ($claimantPhone)
+                                <div class="mb-1">
+                                    <strong class="text-navy">{{ $claimantPhone }}</strong>
+                                    @if ($claimantTel !== '')
+                                        <a href="tel:{{ $claimantTel }}" class="btn btn-sm btn-outline-success py-0 px-2 ms-1" style="font-size: 0.74rem;">{{ __('Call') }}</a>
+                                        <a href="sms:{{ $claimantTel }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;">{{ __('SMS') }}</a>
+                                    @endif
+                                </div>
+                            @endif
+                            @if ($claim->alternate_contact_enc)
+                                <div class="text-secondary">{{ __('Messaging:') }} <span class="text-navy">{{ $claim->alternate_contact_enc }}</span></div>
+                            @endif
+                        </dd>
                     @endif
 
                     @if ($claim->pickup_mode)
@@ -71,6 +106,41 @@
                 </div>
             @endif
 
+            <div class="blf-panel-card mb-3">
+                <div class="px-3 py-2 border-bottom d-flex justify-content-between align-items-center">
+                    <span class="small fw-semibold text-navy">{{ __('Verification Attempts & Checklist') }}</span>
+                    <a href="{{ route('admin.verification_records.index') }}" class="small text-decoration-none">{{ __('All Records') }}</a>
+                </div>
+                <div class="list-group list-group-flush">
+                    @forelse ($claim->verificationAttempts as $attempt)
+                        <div class="list-group-item px-3 py-2 small">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-medium text-navy">{{ __('Attempt #:n', ['n' => $attempt->attempt_number]) }} · {{ str_replace('_', ' ', ucfirst($attempt->action)) }}</span>
+                                <span class="text-secondary" style="font-size: 0.72rem;">{{ $attempt->attempted_at?->format('M d, Y H:i') }}</span>
+                            </div>
+                            @if ($attempt->score !== null)
+                                <div class="mb-1"><span class="badge bg-info-subtle text-info-emphasis border">{{ __('Checklist Score:') }} {{ $attempt->score }}%</span></div>
+                            @endif
+                            @if (is_array($attempt->checklist) && count($attempt->checklist) > 0)
+                                <div class="d-flex flex-wrap gap-1 mb-1">
+                                    @foreach ($attempt->checklist as $key => $passed)
+                                        <span class="badge {{ $passed ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }}" style="font-size: 0.65rem;">
+                                            <i class="bi {{ $passed ? 'bi-check' : 'bi-x' }}" aria-hidden="true"></i>
+                                            {{ str_replace('_', ' ', ucfirst($key)) }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
+                            @if ($attempt->remarks)
+                                <div class="text-secondary">{{ $attempt->remarks }}</div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="p-3 small text-secondary">{{ __('No verification attempts logged.') }}</div>
+                    @endforelse
+                </div>
+            </div>
+
             <div class="blf-panel-card">
                 <div class="px-3 py-2 border-bottom">
                     <span class="small fw-semibold text-navy">{{ __('Claim History') }}</span>
@@ -92,6 +162,17 @@
         </div>
 
         <div class="col-lg-4">
+            @if (auth()->user()?->hasPermission('claim.request_info') || auth()->user()?->hasPermission('claim.approve'))
+                @include('admin.partials.owner-contact-card', [
+                    'title' => __('Claimant Direct Contact'),
+                    'recipientName' => $claim->claimant?->name,
+                    'phone' => $claim->contact_phone_enc ?: $claim->lostReport?->contact_phone_enc,
+                    'altContact' => $claim->alternate_contact_enc,
+                    'email' => $claim->claimant?->email,
+                    'preferences' => $claim->lostReport?->contact_preferences,
+                ])
+            @endif
+
             @can('requestInfo', $claim)
                 @if (in_array($claim->status, [App\Enums\ClaimStatus::Submitted, App\Enums\ClaimStatus::UnderReview], true))
                     <div class="blf-panel-card p-3 mb-3">
@@ -114,6 +195,25 @@
                         <form method="POST" action="{{ route('admin.claims.approve', $claim) }}" class="mb-3 pb-3 border-bottom">
                             @csrf
                             @method('PATCH')
+                            <div class="bg-light border rounded-2 p-2 mb-2 small">
+                                <div class="fw-semibold text-navy mb-1">{{ __('Verification Requirements Checklist') }}</div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="checklist[identity_verified]" value="1" id="chk_id" @checked($claim->claimant?->hasVerifiedIdentity())>
+                                    <label class="form-check-label" for="chk_id">{{ __('Claimant Valid ID verified') }}</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="checklist[ownership_match]" value="1" id="chk_own" checked>
+                                    <label class="form-check-label" for="chk_own">{{ __('Ownership narrative matches report') }}</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="checklist[distinguishing_match]" value="1" id="chk_dist" checked>
+                                    <label class="form-check-label" for="chk_dist">{{ __('Distinguishing details confirmed') }}</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="checklist[evidence_verified]" value="1" id="chk_evid" @checked($claim->evidence->isNotEmpty())>
+                                    <label class="form-check-label" for="chk_evid">{{ __('Supporting proof / evidence verified') }}</label>
+                                </div>
+                            </div>
                             <label class="form-label small fw-medium">{{ __('Pickup / Release Arrangement') }}</label>
                             <select name="pickup_mode" class="form-select form-select-sm mb-2">
                                 <option value="station_pickup">{{ __('Owner Pickup at Police Station (Default)') }}</option>

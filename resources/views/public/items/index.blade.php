@@ -167,7 +167,6 @@
                             <option value="lost" @selected(($filters['public_status'] ?? '') === 'lost')>{{ __('Lost') }}</option>
                             <option value="found" @selected(($filters['public_status'] ?? '') === 'found')>{{ __('Found') }}</option>
                             <option value="claim_pending" @selected(($filters['public_status'] ?? '') === 'claim_pending')>{{ __('Claim Pending') }}</option>
-                            <option value="claimed" @selected(($filters['public_status'] ?? '') === 'claimed')>{{ __('Claimed') }}</option>
                         </select>
                     </div>
                     <div class="col-6 col-md-2">
@@ -250,7 +249,7 @@
         <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-xl-5 g-2 g-md-3">
             @foreach ($items as $item)
                 @php
-                    $coverImage = $item->images->firstWhere('is_primary', true) ?? $item->images->first();
+                    $coverImage = $item->publicCoverImage();
                     $statusLabel = $item->publicStatusLabel();
                     $statusTone = match ($statusLabel) {
                         'Claimed' => 'bg-success text-white',
@@ -384,28 +383,35 @@ document.addEventListener('DOMContentLoaded', () => {
             gridEl.innerHTML = warningHtml + items.map((item, idx) => {
                 const hasScore = item.score !== null && item.score !== undefined;
                 const tier = hasScore && window.BLFScanner ? window.BLFScanner.scoreTier(item.score) : null;
+                const actionUrl = item.action_url || item.claim_url || '';
+                const actionLabel = item.action_label || (item.claim_url ? 'Claim' : '');
+
                 return `
                 <div class="col blf-match-card-enter" style="animation-delay: ${Math.min(idx * 50, 350)}ms;">
-                    <a href="${item.url}" class="blf-shop-card">
-                        <div class="blf-shop-thumb">
+                    <div class="blf-shop-card">
+                        <a href="${item.url}" class="blf-shop-thumb d-block text-decoration-none">
                             ${item.image_url ? `<img src="${item.image_url}" alt="${item.item_name}" loading="lazy">` : '<div class="w-100 h-100 d-flex align-items-center justify-content-center text-secondary"><i class="bi bi-image fs-2 opacity-50"></i></div>'}
                             <span class="position-absolute top-0 start-0 m-2 badge bg-white text-navy border" style="font-size: 0.65rem;">${item.status_label}</span>
                             ${hasScore ? `<span class="position-absolute top-0 end-0 m-2 badge bg-primary" style="font-size: 0.65rem;"><span data-count-to="${item.score}">0%</span></span>` : ''}
-                        </div>
+                        </a>
                         <div class="p-2 d-flex flex-column flex-grow-1">
                             ${hasScore ? `
                                 <div class="mb-1">
                                     <div class="blf-score-bar"><div class="blf-score-bar-fill ${tier.barClass}" data-bar-to="${item.score}"></div></div>
                                 </div>
                             ` : ''}
-                            <div class="blf-shop-title mb-1">${item.item_name}</div>
+                            <a href="${item.url}" class="blf-shop-title mb-1 text-decoration-none text-reset">${item.item_name}</a>
                             ${item.reward_offered ? `<div class="mb-1"><span class="blf-reward-tag text-truncate"><i class="bi bi-gift-fill flex-shrink-0"></i><span class="text-truncate">${item.reward_details || 'Owner Reward'}</span></span></div>` : `<div class="blf-shop-meta text-truncate mb-1">${[item.type_label, item.category].filter(Boolean).join(' · ')}</div>`}
-                            <div class="mt-auto pt-1 border-top d-flex align-items-center justify-content-between gap-1 blf-shop-meta">
+                            <div class="mt-auto pt-1 border-top d-flex align-items-center justify-content-between gap-1 blf-shop-meta mb-2">
                                 <span class="text-truncate">${item.location || 'Boracay'}</span>
                                 <span class="flex-shrink-0">${item.occurred_date || ''}</span>
                             </div>
+                            <div class="d-flex gap-1">
+                                <a href="${item.url}" class="btn btn-sm btn-outline-primary flex-grow-1">View Details</a>
+                                ${actionUrl ? `<a href="${actionUrl}" class="btn btn-sm btn-primary flex-grow-1">${actionLabel}</a>` : ''}
+                            </div>
                         </div>
-                    </a>
+                    </div>
                 </div>`;
             }).join('');
 

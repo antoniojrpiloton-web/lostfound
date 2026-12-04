@@ -1,14 +1,15 @@
 @extends('layouts.admin')
 
 @section('eyebrow', __('Operations'))
-@section('title', __('Reports Queue'))
+@section('title', __('Reports Masterlist'))
 
 @section('breadcrumbs')
-    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Reports Queue')]]" />
+    <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Reports Masterlist')]]" />
 @endsection
 
 @section('actions')
     <div class="d-flex flex-wrap gap-2">
+        @include('admin.partials.export-buttons', ['dataset' => 'reports', 'filterForm' => '#reportsFilterForm'])
         @if (auth()->user()?->hasPermission('image.review'))
             <a href="{{ route('admin.images.reviews') }}" class="btn btn-sm btn-light bg-white border text-navy px-3">
                 <i class="bi bi-images me-1" aria-hidden="true"></i>{{ __('Image Reviews') }}
@@ -46,7 +47,7 @@
 @section('content')
     <div class="blf-panel-card overflow-hidden">
         <form id="reportsFilterForm" method="GET" action="{{ route('admin.reports.index') }}" class="blf-table-toolbar">
-            <div class="small text-secondary">{{ __('Server-side paginated reports queue across your institution.') }}</div>
+            <div class="small text-secondary">{{ __('All lost and found reports across your institution.') }}</div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <select name="type" class="form-select form-select-sm" style="width: auto;">
                     <option value="">{{ __('All Types') }}</option>
@@ -60,7 +61,7 @@
                         <option value="{{ $status->value }}" @selected(request('verification_status') === $status->value)>{{ $status->label() }}</option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Filter') }}</button>
+                @include('admin.partials.date-category-filters', ['showCategory' => true])
             </div>
         </form>
 
@@ -101,8 +102,22 @@
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-medium text-navy">{{ $report->item_name }}</div>
-                                <div class="small text-secondary">{{ $report->category?->label() }}</div>
+                                @php
+                                    $coverImage = $report->images->sortByDesc('is_primary')->first();
+                                @endphp
+                                <div class="d-flex align-items-center gap-2">
+                                    @if ($coverImage)
+                                        <img src="{{ route('admin.images.preview', $coverImage) }}" alt="" class="rounded border flex-shrink-0" style="width: 44px; height: 44px; object-fit: cover;">
+                                    @else
+                                        <span class="d-inline-flex align-items-center justify-content-center rounded border bg-light text-secondary flex-shrink-0" style="width: 44px; height: 44px;">
+                                            <i class="bi bi-image opacity-50" aria-hidden="true"></i>
+                                        </span>
+                                    @endif
+                                    <div class="min-w-0">
+                                        <div class="fw-medium text-navy text-truncate" style="max-width: 240px;">{{ $report->item_name }}</div>
+                                        <div class="small text-secondary text-truncate" style="max-width: 240px;">{{ $report->category?->label() }}</div>
+                                    </div>
+                                </div>
                             </td>
                             <td><x-status-badge :status="$report->type" /></td>
                             <td>{{ $report->location?->name ?: ($report->location_details ?: '—') }}</td>

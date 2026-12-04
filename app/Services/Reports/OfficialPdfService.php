@@ -333,10 +333,14 @@ class OfficialPdfService
             ['label' => 'Prepared By:', 'value' => $user->name, 'width' => $pageW * 0.28],
             ['label' => 'Date:', 'value' => now()->format('M d, Y'), 'width' => $pageW * 0.22],
         ]);
+        $totalFound = (int) ($summary['total_found'] ?? 0);
+        $recoveredCount = (int) ($summary['recovered'] ?? 0);
+        $recoveryRate = $totalFound > 0 ? round(($recoveredCount / $totalFound) * 100, 1) : 0;
+
         $pdf->underlinedMetaRow([
             ['label' => 'Period:', 'value' => $period, 'width' => $pageW * 0.32],
-            ['label' => 'Lost / Found:', 'value' => number_format((int) ($summary['total_lost'] ?? 0)).' Lost  /  '.number_format((int) ($summary['total_found'] ?? 0)).' Found', 'width' => $pageW * 0.36],
-            ['label' => 'Recovered:', 'value' => number_format((int) ($summary['recovered_items'] ?? 0)).' ('.((string) ($summary['recovery_rate'] ?? 0)).'%)', 'width' => $pageW * 0.32],
+            ['label' => 'Lost / Found:', 'value' => number_format((int) ($summary['total_lost'] ?? 0)).' Lost  /  '.number_format($totalFound).' Found', 'width' => $pageW * 0.36],
+            ['label' => 'Recovered:', 'value' => number_format($recoveredCount).' ('.$recoveryRate.'%)', 'width' => $pageW * 0.32],
         ]);
 
         $pdf->thickDivider();
@@ -378,6 +382,100 @@ class OfficialPdfService
             'Date Verified:',
             now()->format('M d, Y'),
             'Received By / Staff Initials:',
+            $user->name
+        );
+
+        return $pdf->Output('S');
+    }
+
+    /**
+     * Build a standardized landscape institutional A4 PDF table export for admin lists.
+     *
+     * @param  list<string>  $headers
+     * @param  list<float>  $widths
+     * @param  list<string>  $aligns
+     * @param  list<list<string>>  $rows
+     */
+    public function buildTabularListReport(
+        User $user,
+        string $documentTitle,
+        string $introText,
+        string $periodLabel,
+        string $filterSummary,
+        array $headers,
+        array $widths,
+        array $aligns,
+        array $rows,
+    ): string {
+        $pdf = new OfficialDocumentPdf('L', 'mm', 'A4');
+        $pdf->AliasNbPages();
+        $pdf->SetMargins(14, 12, 14);
+        $pdf->SetAutoPageBreak(true, 16);
+        $pdf->documentTitle = $documentTitle;
+        $pdf->issuingOffice = $user->isPlatformSuperAdmin()
+            ? 'Boracay Island Lost & Found — Island-Wide Console'
+            : (string) (Organization::query()->whereKey($user->organizationId())->value('name') ?? 'Institutional Desk');
+
+        $pdf->AddPage();
+        $pageW = $pdf->GetPageWidth() - 28;
+
+        $pdf->SetFont('Arial', '', 8.5);
+        $pdf->SetTextColor(25, 25, 25);
+        $pdf->MultiCell($pageW, 4.5, $pdf->encodeText($introText));
+        $pdf->Ln(2.5);
+
+        $pdf->underlinedMetaRow([
+            ['label' => 'Department / Office:', 'value' => $pdf->issuingOffice, 'width' => $pageW * 0.48],
+            ['label' => 'Prepared By:', 'value' => $user->name, 'width' => $pageW * 0.30],
+            ['label' => 'Generated:', 'value' => now()->format('M d, Y'), 'width' => $pageW * 0.22],
+        ]);
+        $pdf->underlinedMetaRow([
+            ['label' => 'Date Range:', 'value' => $periodLabel, 'width' => $pageW * 0.36],
+            ['label' => 'Filters:', 'value' => $filterSummary, 'width' => $pageW * 0.42],
+            ['label' => 'Total Rows:', 'value' => number_format(count($rows)), 'width' => $pageW * 0.22],
+        ]);
+
+        $pdf->thickDivider();
+
+        // Normalize widths proportionally to exact printable page width
+        $widthSum = max(1.0, array_sum($widths));
+        $scaledWidths = array_map(fn (float $w): float => ($w / $widthSum) * $pageW, $widths);
+
+        $this->drawBlackHeader($pdf, $headers, $scaledWidths, $aligns);
+
+        $pdf->SetFont('Arial', '', 8);
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetLineWidth(0.2);
+        $pdf->SetTextColor(0, 0, 0);
+
+        if ($rows === []) {
+            $pdf->Cell($pageW, 10, 'No matching records for the selected filters.', 1, 1, 'C');
+        } else {
+            $colCount = count($headers);
+            foreach ($rows as $row) {
+                if ($pdf->GetY() > $pdf->GetPageHeight() - 24) {
+                    $pdf->AddPage();
+                    $this->drawBlackHeader($pdf, $headers, $scaledWidths, $aligns);
+                    $pdf->SetFont('Arial', '', 8);
+                    $pdf->SetDrawColor(0, 0, 0);
+                    $pdf->SetTextColor(0, 0, 0);
+                }
+
+                for ($i = 0; $i < $colCount; $i++) {
+                    $align = $aligns[$i] ?? 'L';
+                    $val = (string) ($row[$i] ?? '-');
+                    $maxChars = max(6, (int) floor($scaledWidths[$i] * 0.56));
+                    $cellText = $pdf->encodeText(Str::limit($val, $maxChars));
+                    $display = $align === 'L' ? '  '.$cellText : $cellText;
+                    $pdf->Cell($scaledWidths[$i], 7.2, $display, 1, $i === $colCount - 1 ? 1 : 0, $align);
+                }
+            }
+        }
+
+        $pdf->officeUseBox(
+            'Date Verified:',
+            now()->format('M d, Y'),
+            'Prepared By / Staff Initials:',
             $user->name
         );
 

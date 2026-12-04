@@ -13,10 +13,51 @@
                 <a href="{{ route('public.items.show', $report->reference_no) }}" class="btn btn-sm btn-light bg-white border text-navy">{{ __('Back to Item') }}</a>
             </div>
 
+            @php
+                $user = auth()->user();
+                $idStatus = $user?->identity_verification_status ?? \App\Enums\IdentityVerificationStatus::Unverified;
+                $needsVerification = $requireVerifiedUser && ! $user?->hasVerifiedIdentity();
+                $limitReached = $remainingAttempts <= 0;
+            @endphp
+
             <div class="blf-panel-card p-3 mb-3 small">
-                <div class="fw-semibold text-navy">{{ $report->item_name }}</div>
-                <div class="text-secondary">{{ $report->category?->label() }} · {{ $report->location?->name ?: ($report->location_details ?: 'Boracay Island') }} · {{ __('Custody:') }} {{ $report->custodyOrganization?->name }}</div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        <div class="fw-semibold text-navy">{{ $report->item_name }}</div>
+                        <div class="text-secondary">{{ $report->category?->label() }} · {{ $report->location?->name ?: ($report->location_details ?: 'Boracay Island') }} · {{ __('Custody:') }} {{ $report->custodyOrganization?->name }}</div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge {{ $idStatus->badgeClass() }}">{{ __($idStatus->label()) }}</span>
+                        <span class="badge {{ $limitReached ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-info-subtle text-info-emphasis border border-info-subtle' }}">
+                            {{ __('Attempts Used:') }} {{ $attemptsUsed }} / {{ $maxAttempts }}
+                        </span>
+                    </div>
+                </div>
             </div>
+
+            @if ($needsVerification)
+                <div class="alert alert-warning small d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div>
+                        <i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>
+                        <strong>{{ __('Identity Verification Required:') }}</strong>
+                        @if ($idStatus === \App\Enums\IdentityVerificationStatus::Pending)
+                            {{ __('Your submitted Valid ID is currently awaiting institutional review.') }}
+                        @else
+                            {{ __('Please upload and verify your Valid ID before submitting an ownership claim.') }}
+                        @endif
+                    </div>
+                    <a href="{{ route('verification.show') }}" class="btn btn-sm btn-warning fw-semibold">
+                        <i class="bi bi-person-badge me-1" aria-hidden="true"></i>{{ __('Go to Identity Verification') }}
+                    </a>
+                </div>
+            @endif
+
+            @if ($limitReached)
+                <div class="alert alert-danger small mb-3">
+                    <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>
+                    {{ __('You have reached the maximum limit of :max verification attempts for this item.', ['max' => $maxAttempts]) }}
+                </div>
+            @endif
 
             <div class="blf-panel-card p-4">
                 @if ($errors->any())
@@ -35,14 +76,27 @@
 
                     <div class="mb-3">
                         <label for="ownership_description" class="form-label small fw-medium">{{ __('Proof of Ownership Description') }} <span class="text-danger">*</span></label>
-                        <textarea id="ownership_description" name="ownership_description" rows="3" class="form-control form-control-sm @error('ownership_description') is-invalid @enderror" placeholder="{{ __('Describe when and where you lost this item and how you can prove it belongs to you.') }}" required>{{ old('ownership_description') }}</textarea>
+                        <textarea id="ownership_description" name="ownership_description" rows="3" minlength="15" maxlength="2000" class="form-control form-control-sm @error('ownership_description') is-invalid @enderror" placeholder="{{ __('Describe when and where you lost this item and how you can prove it belongs to you (min. 15 characters).') }}" required>{{ old('ownership_description') }}</textarea>
                         @error('ownership_description') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
 
                     <div class="mb-3">
                         <label for="distinguishing_details" class="form-label small fw-medium">{{ __('Private Distinguishing Characteristics') }} <span class="text-danger">*</span></label>
-                        <textarea id="distinguishing_details" name="distinguishing_details" rows="3" class="form-control form-control-sm @error('distinguishing_details') is-invalid @enderror" placeholder="{{ __('Hidden marks, serial numbers, wallpaper, contents, or details not shown publicly.') }}" required>{{ old('distinguishing_details') }}</textarea>
+                        <textarea id="distinguishing_details" name="distinguishing_details" rows="3" minlength="5" maxlength="1500" class="form-control form-control-sm @error('distinguishing_details') is-invalid @enderror" placeholder="{{ __('Hidden marks, serial numbers, wallpaper, contents, or details not shown publicly (min. 5 characters).') }}" required>{{ old('distinguishing_details') }}</textarea>
                         @error('distinguishing_details') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="contact_phone" class="form-label small fw-medium">{{ __('Mobile / Contact Number (For Police Call / SMS)') }}</label>
+                            <input id="contact_phone" name="contact_phone" type="text" maxlength="40" value="{{ old('contact_phone') }}" class="form-control form-control-sm @error('contact_phone') is-invalid @enderror" placeholder="{{ __('e.g. +63 917 123 4567') }}">
+                            @error('contact_phone') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label for="alternate_contact" class="form-label small fw-medium">{{ __('Viber / WhatsApp / Messenger (Optional)') }}</label>
+                            <input id="alternate_contact" name="alternate_contact" type="text" maxlength="120" value="{{ old('alternate_contact') }}" class="form-control form-control-sm @error('alternate_contact') is-invalid @enderror" placeholder="{{ __('e.g. Viber 0917... or Messenger link/handle') }}">
+                            @error('alternate_contact') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
                     </div>
 
                     @if ($myLostReports->isNotEmpty())
@@ -77,7 +131,7 @@
                     </div>
 
                     <div class="text-end">
-                        <button type="submit" class="btn btn-primary px-4">
+                        <button type="submit" class="btn btn-primary px-4" @disabled($needsVerification || $limitReached)>
                             <i class="bi bi-shield-check me-1" aria-hidden="true"></i>{{ __('Submit Ownership Claim') }}
                         </button>
                     </div>

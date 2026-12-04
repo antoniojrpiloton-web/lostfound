@@ -17,8 +17,7 @@
     @php
         $primaryImage = $publicImages->firstWhere('is_primary', true) ?? $publicImages->first();
         $primaryUrl = $primaryImage ? route('public.items.image', [$report->reference_no, $primaryImage]) : null;
-        $canClaimFound = $report->type === App\Enums\ReportType::Found
-            && in_array($report->item_status, [App\Enums\ItemStatus::AwaitingTurnover, App\Enums\ItemStatus::InCustody, App\Enums\ItemStatus::ClaimPending], true);
+        $canClaimFound = $report->isClaimable();
         $handlingOrgName = $report->custodyOrganization?->name ?? $report->handlingOrganization?->name ?? __('Boracay Lost and Found Desk');
     @endphp
 
@@ -228,7 +227,7 @@
             <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-xl-5 g-2 g-md-3">
                 @foreach ($similarItems as $sim)
                     @php
-                        $simThumb = $sim->images->filter(fn ($i): bool => $i->public_path !== null)->sortByDesc('is_primary')->first();
+                        $simThumb = $sim->publicCoverImage();
                         $simStatus = $sim->publicStatusLabel();
                     @endphp
                     <div class="col">

@@ -19,13 +19,18 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'claimant_user_id',
     'ownership_description',
     'distinguishing_details',
+    'contact_phone_enc',
+    'alternate_contact_enc',
     'status',
+    'attempt_number',
     'turnover_scheduled_at',
     'pickup_mode',
     'pickup_location',
     'decided_by',
     'decided_at',
     'decision_remarks',
+    'verification_checklist',
+    'verification_score',
     'submitted_at',
 ])]
 class Claim extends Model
@@ -38,6 +43,11 @@ class Claim extends Model
     {
         return [
             'status' => ClaimStatus::class,
+            'contact_phone_enc' => 'encrypted',
+            'alternate_contact_enc' => 'encrypted',
+            'attempt_number' => 'integer',
+            'verification_checklist' => 'array',
+            'verification_score' => 'integer',
             'turnover_scheduled_at' => 'datetime',
             'decided_at' => 'datetime',
             'submitted_at' => 'datetime',
@@ -72,6 +82,11 @@ class Claim extends Model
     public function histories(): HasMany
     {
         return $this->hasMany(ClaimHistory::class);
+    }
+
+    public function verificationAttempts(): HasMany
+    {
+        return $this->hasMany(VerificationAttempt::class);
     }
 
     public function recovery(): HasOne

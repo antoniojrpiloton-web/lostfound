@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ImageValidationStatus;
 use App\Enums\MembershipStatus;
+use App\Enums\VerificationStatus;
 use App\Models\AuditLog;
 use App\Models\Barangay;
 use App\Models\Category;
@@ -243,6 +244,65 @@ class ImageValidationTest extends TestCase
                     'object_confidence' => 96,
                 ],
             ]);
+    }
+
+    public function test_public_browse_hides_unapproved_review_images_and_generates_public_derivative_when_overridden(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $balabagAdmin = $this->createUserWithRole('institution_admin', $balabag);
+        $category = Category::query()->where('slug', 'mobile-phones')->firstOrFail();
+        $barangay = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail();
+
+        $report = ItemReport::factory()->create([
+            'reference_no' => 'BLF-F-2026-888001',
+            'category_id' => $category->id,
+            'barangay_id' => $barangay->id,
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'verification_status' => VerificationStatus::Verified,
+            'is_public' => true,
+        ]);
+
+        $fakeFile = UploadedFile::fake()->image('review.jpg', 400, 300);
+        $rawBytes = (string) file_get_contents($fakeFile->getRealPath());
+        $privatePath = "item-images/private/{$report->id}/review.jpg";
+        Storage::disk('local')->put($privatePath, $rawBytes);
+
+        $image = ItemImage::query()->create([
+            'item_report_id' => $report->id,
+            'private_path' => $privatePath,
+            'public_path' => null,
+            'mime' => 'image/jpeg',
+            'size' => strlen($rawBytes),
+            'sha256' => hash('sha256', $rawBytes),
+            'validation_status' => ImageValidationStatus::Review,
+            'is_primary' => true,
+        ]);
+
+        $expectedImgUrl = route('public.items.image', [$report->reference_no, $image]);
+
+        // Unapproved review image should NOT emit a broken <img> src on public Browse
+        $this->get(route('public.items.index'))
+            ->assertOk()
+            ->assertDontSee($expectedImgUrl);
+
+        $this->get($expectedImgUrl)->assertNotFound();
+
+        // Admin approves the flagged photo -> public derivative generated & served with 200 OK
+        $this->actingAs($balabagAdmin)
+            ->patch(route('admin.images.decide', $image), ['decision' => 'overridden'])
+            ->assertRedirect(route('admin.images.reviews'));
+
+        $this->assertNotNull($image->fresh()->public_path);
+
+        $this->get(route('public.items.index'))
+            ->assertOk()
+            ->assertSee($expectedImgUrl);
+
+        $this->get($expectedImgUrl)->assertOk();
     }
 
     protected function createUserWithRole(string $roleKey, ?Organization $organization = null): User

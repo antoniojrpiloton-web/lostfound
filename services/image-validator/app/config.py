@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     enable_clip: bool = False
     clip_model_name: str = "ViT-B-32"
     clip_pretrained: str = "laion2b_s34b_b79k"
+    enable_yolo: bool = True
+    yolo_model_name: str = "yolov8n.pt"
+    yolo_fallback_model_name: str = "yolov8n-oiv7.pt"
+    yolo_confidence_threshold: float = 0.40
 
     model_config = {"env_prefix": "BLF_IMG_"}
 

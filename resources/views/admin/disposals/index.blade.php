@@ -13,17 +13,20 @@
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
             <div class="blf-page-eyebrow">{{ __('Custody Retention & Governance') }}</div>
-            <h1 class="h4 text-navy fw-bold mb-0">{{ __('Disposal Monitoring Queue') }}</h1>
+            <h1 class="h4 text-navy fw-bold mb-0">{{ __('Disposals') }}</h1>
         </div>
-        <span class="badge bg-light text-secondary border fw-normal px-2 py-2">
-            <i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i>{{ __('Automatic Server-Side Retention Scan') }}
-        </span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @include('admin.partials.export-buttons', ['dataset' => 'disposals', 'filterForm' => '#disposalsFilterForm'])
+            <span class="badge bg-light text-secondary border fw-normal px-2 py-2">
+                <i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i>{{ __('Automatic Server-Side Retention Scan') }}
+            </span>
+        </div>
     </div>
 
     <div class="blf-panel-card overflow-hidden">
         <form id="disposalsFilterForm" method="GET" action="{{ route('admin.disposals.index') }}" class="blf-table-toolbar">
             <div class="small text-secondary">{{ __('Found items past the retention threshold without active claims.') }}</div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <select id="status" name="status" class="form-select form-select-sm pe-4" style="width: auto; min-width: 145px;">
                     <option value="">{{ __('All statuses') }}</option>
                     @foreach ($statuses as $statusCase)
@@ -32,7 +35,7 @@
                         </option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('Filter') }}</button>
+                @include('admin.partials.date-category-filters', ['showCategory' => true])
             </div>
         </form>
 

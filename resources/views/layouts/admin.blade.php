@@ -42,42 +42,50 @@
                 @endphp
 
                 <div class="blf-sidebar-section">{{ __('Operations') }}</div>
-                <a href="{{ route('admin.dashboard') }}" class="blf-sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+                <a href="{{ route('admin.dashboard') }}" class="blf-sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" data-tour-target="admin-dashboard">
                     <i class="bi bi-house-door" aria-hidden="true"></i>
                     <span class="blf-sidebar-text">{{ __('Dashboard') }}</span>
                 </a>
                 @if ($authUser?->hasPermission('report.view_org'))
-                    <a href="{{ route('admin.reports.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.reports.*', 'admin.found.*', 'admin.lost.*', 'admin.images.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.reports.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.reports.*', 'admin.found.*', 'admin.lost.*', 'admin.images.*') ? 'active' : '' }}" data-tour-target="admin-reports">
                         <i class="bi bi-clipboard-check" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Reports') }}</span>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('match.view'))
-                    <a href="{{ route('admin.matches.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.matches.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.matches.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.matches.*') ? 'active' : '' }}" data-tour-target="admin-matches">
                         <i class="bi bi-cpu" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Item Matches') }}</span>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('claim.view_org'))
-                    <a href="{{ route('admin.claims.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.claims.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.claims.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.claims.*') ? 'active' : '' }}" data-tour-target="admin-claims">
                         <i class="bi bi-patch-check" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Claims') }}</span>
                     </a>
+                    <a href="{{ route('admin.user_verifications.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.user_verifications.*') ? 'active' : '' }}" data-tour-target="admin-user-verifications">
+                        <i class="bi bi-person-badge" aria-hidden="true"></i>
+                        <span class="blf-sidebar-text">{{ __('ID Verifications') }}</span>
+                    </a>
+                    <a href="{{ route('admin.verification_records.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.verification_records.*') ? 'active' : '' }}" data-tour-target="admin-verification-logs">
+                        <i class="bi bi-journal-check" aria-hidden="true"></i>
+                        <span class="blf-sidebar-text">{{ __('Verification Logs') }}</span>
+                    </a>
                 @endif
                 @if ($authUser?->hasPermission('recovery.record'))
-                    <a href="{{ route('admin.recoveries.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.recoveries.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.recoveries.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.recoveries.*') ? 'active' : '' }}" data-tour-target="admin-recoveries">
                         <i class="bi bi-bag-check" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Recoveries') }}</span>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('disposal.view'))
-                    <a href="{{ route('admin.disposals.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.disposals.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.disposals.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.disposals.*') ? 'active' : '' }}" data-tour-target="admin-disposals">
                         <i class="bi bi-archive" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Disposals') }}</span>
                     </a>
                 @endif
                 @if ($authUser?->hasPermission('analytics.view'))
-                    <a href="{{ route('admin.analytics.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.analytics.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.analytics.index') }}" class="blf-sidebar-link {{ request()->routeIs('admin.analytics.*') ? 'active' : '' }}" data-tour-target="admin-analytics">
                         <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
                         <span class="blf-sidebar-text">{{ __('Analytics') }}</span>
                     </a>
@@ -94,8 +102,9 @@
                         aria-expanded="{{ $isUsersGroupActive ? 'true' : 'false' }}"
                         aria-controls="adminUsersMenu"
                         class="blf-sidebar-link justify-content-between {{ $isUsersGroupActive ? 'active' : '' }}"
+                        data-tour-target="admin-users-menu"
                     >
-                        <span class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="d-flex align-items-center gap-2 min-w-0" data-tour-target="admin-system">
                             <i class="bi bi-people" aria-hidden="true"></i>
                             <span class="blf-sidebar-text">{{ __('Users & Stations') }}</span>
                         </span>
@@ -145,8 +154,9 @@
                         aria-expanded="{{ $isMasterDataActive ? 'true' : 'false' }}"
                         aria-controls="adminMasterDataMenu"
                         class="blf-sidebar-link justify-content-between {{ $isMasterDataActive ? 'active' : '' }}"
+                        data-tour-target="admin-master-data"
                     >
-                        <span class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="d-flex align-items-center gap-2 min-w-0" data-tour-target="admin-system">
                             <i class="bi bi-database" aria-hidden="true"></i>
                             <span class="blf-sidebar-text">{{ __('Master Data') }}</span>
                         </span>
@@ -176,6 +186,7 @@
                         aria-expanded="{{ $isSystemGroupActive ? 'true' : 'false' }}"
                         aria-controls="adminSystemMenu"
                         class="blf-sidebar-link justify-content-between {{ $isSystemGroupActive ? 'active' : '' }}"
+                        data-tour-target="admin-system"
                     >
                         <span class="d-flex align-items-center gap-2 min-w-0">
                             <i class="bi bi-gear" aria-hidden="true"></i>
@@ -205,7 +216,7 @@
                     </div>
                 @endif
 
-                <a href="{{ route('home') }}" class="blf-sidebar-link mt-2">
+                <a href="{{ route('home') }}" class="blf-sidebar-link mt-2" data-tour-target="admin-public-portal">
                     <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
                     <span class="blf-sidebar-text">{{ __('Public Portal') }}</span>
                 </a>
@@ -250,9 +261,14 @@
                         <i class="bi bi-camera" aria-hidden="true"></i>
                     </button>
 
+                    <button type="button" class="btn btn-sm btn-light bg-white border text-navy d-inline-flex align-items-center gap-1" data-open-onboarding="admin" title="{{ __('Open Admin Onboarding Guide') }}">
+                        <i class="bi bi-compass text-primary" aria-hidden="true"></i>
+                        <span class="small d-none d-lg-inline">{{ __('Guide') }}</span>
+                    </button>
+
                     <div class="dropdown">
                         @php $supportedLocales = config('localization.supported', []); @endphp
-                        <button class="btn btn-sm btn-light bg-white border text-navy dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button class="btn btn-sm btn-light bg-white border text-navy dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-tour-target="admin-lang">
                             <i class="bi bi-translate me-1" aria-hidden="true"></i>{{ $supportedLocales[app()->getLocale()]['short'] ?? strtoupper(app()->getLocale()) }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm border">
@@ -271,7 +287,7 @@
                         $recentNotifications = $authUser ? $authUser->unreadNotifications()->latest()->limit(5)->get() : collect();
                     @endphp
                     <div class="dropdown">
-                        <button type="button" class="btn btn-sm btn-light bg-white border rounded-circle text-secondary d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}">
+                        <button type="button" class="btn btn-sm btn-light bg-white border rounded-circle text-secondary d-inline-flex align-items-center justify-content-center position-relative" style="width: 34px; height: 34px;" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}" data-tour-target="admin-notifications">
                             <i class="bi bi-bell" aria-hidden="true"></i>
                             @if ($unreadCount > 0)
                                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.62rem;">{{ $unreadCount > 9 ? '9+' : $unreadCount }}</span>
@@ -358,6 +374,10 @@
     <x-toast-stack />
     <x-confirm-modal />
     <x-smart-search-modal />
+    <x-onboarding-modal portal="admin" />
+    @if ((bool) app(\App\Services\MasterData\MasterDataCacheService::class)->setting('detection.yolo_enabled', false))
+        <x-camera-detector-modal />
+    @endif
     @stack('scripts')
 </body>
 </html>

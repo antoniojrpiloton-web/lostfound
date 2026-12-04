@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\UpdateSystemSettingRequest;
 use App\Models\SystemSetting;
 use App\Services\Audit\AuditService;
 use App\Services\MasterData\MasterDataCacheService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -31,7 +32,7 @@ class SystemSettingController extends Controller
         return view('admin.masterdata.settings', compact('groupedSettings'));
     }
 
-    public function update(UpdateSystemSettingRequest $request, SystemSetting $setting): RedirectResponse
+    public function update(UpdateSystemSettingRequest $request, SystemSetting $setting): RedirectResponse|JsonResponse
     {
         $rawValue = $request->input('value');
         $oldValue = $setting->value;
@@ -54,7 +55,26 @@ class SystemSettingController extends Controller
             request: $request,
         );
 
-        return redirect()->route('admin.settings.index')->with('status', __('System setting updated.'));
+        $message = __('System setting updated.');
+
+        if ($request->expectsJson()) {
+            $isScalar = array_key_exists('value', $newPayload) && count($newPayload) === 1;
+            $displayValue = $isScalar
+                ? (is_bool($newPayload['value']) ? ($newPayload['value'] ? 'true' : 'false') : (string) $newPayload['value'])
+                : json_encode($newPayload);
+
+            return response()->json([
+                'message' => $message,
+                'setting' => [
+                    'id' => $setting->id,
+                    'key' => $setting->key,
+                    'value' => $newPayload,
+                    'display_value' => $displayValue,
+                ],
+            ]);
+        }
+
+        return redirect()->route('admin.settings.index')->with('status', $message);
     }
 
     protected function normalizeSettingValue(?array $current, mixed $input): array

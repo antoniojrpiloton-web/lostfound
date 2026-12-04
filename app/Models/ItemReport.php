@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CustodyStage;
+use App\Enums\ImageValidationStatus;
 use App\Enums\ItemStatus;
 use App\Enums\ReportType;
 use App\Enums\VerificationStatus;
@@ -17,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'reference_no',
@@ -43,6 +46,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'contact_phone_enc',
     'finder_name',
     'finder_contact_enc',
+    'reporter_id_type',
+    'reporter_id_last4',
+    'reporter_id_verified',
     'remarks',
     'verification_status',
     'item_status',
@@ -78,6 +84,7 @@ class ItemReport extends Model
             'contact_preferences' => 'array',
             'contact_phone_enc' => 'encrypted',
             'finder_contact_enc' => 'encrypted',
+            'reporter_id_verified' => 'boolean',
             'is_confidential' => 'boolean',
             'is_public' => 'boolean',
             'verified_at' => 'datetime',
@@ -258,5 +265,44 @@ class ItemReport extends Model
     {
         return app(ContentTranslationService::class)
             ->translateReportField($this, $field, $locale, $cacheOnly)['text'];
+    }
+
+    /**
+     * Approved images safe for public display (have a generated public derivative or local source).
+     *
+     * @return Collection<int, ItemImage>
+     */
+    public function publicApprovedImages(): Collection
+    {
+        $images = $this->relationLoaded('images') ? $this->images : $this->images()->get();
+
+        return $images
+            ->filter(fn (ItemImage $image): bool => in_array(
+                $image->validation_status,
+                [ImageValidationStatus::Passed, ImageValidationStatus::Overridden],
+                true
+            ) && (
+                ($image->public_path !== null && Storage::disk('public')->exists($image->public_path))
+                || ($image->private_path !== '' && Storage::disk('local')->exists($image->private_path))
+            ))
+            ->sortByDesc('is_primary')
+            ->values();
+    }
+
+    public function publicCoverImage(): ?ItemImage
+    {
+        return $this->publicApprovedImages()->first();
+    }
+
+    public function isClaimable(): bool
+    {
+        return $this->type === ReportType::Found
+            && $this->verification_status === VerificationStatus::Verified
+            && in_array($this->item_status, [
+                ItemStatus::AwaitingTurnover,
+                ItemStatus::InCustody,
+                ItemStatus::ClaimPending,
+                ItemStatus::DisposalPending,
+            ], true);
     }
 }

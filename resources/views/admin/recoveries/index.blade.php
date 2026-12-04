@@ -7,12 +7,26 @@
     <x-breadcrumbs :items="[['label' => __('Workspace'), 'url' => route('admin.dashboard')], ['label' => __('Recoveries')]]" />
 @endsection
 
+@section('actions')
+    <div class="d-flex flex-wrap gap-2">
+        @include('admin.partials.export-buttons', ['dataset' => 'recoveries', 'filterForm' => '#recoveriesFilterForm'])
+    </div>
+@endsection
+
 @section('content')
     <div class="blf-panel-card overflow-hidden">
+        <form id="recoveriesFilterForm" method="GET" action="{{ route('admin.recoveries.index') }}" class="blf-table-toolbar">
+            <div class="small text-secondary">{{ __('Signed turnover & confirmed physical recovery records.') }}</div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.date-category-filters', ['showCategory' => true])
+            </div>
+        </form>
+
         <div class="table-responsive">
             <table
                 class="table blf-table table-hover mb-0 w-100"
                 data-datatable-url="{{ route('admin.datatables.recoveries') }}"
+                data-datatable-filter="#recoveriesFilterForm"
                 data-datatable-total="{{ $recoveries->total() }}"
                 data-datatable-order-col="4"
                 data-datatable-order-dir="desc"

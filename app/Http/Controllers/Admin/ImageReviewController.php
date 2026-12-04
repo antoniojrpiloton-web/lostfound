@@ -6,6 +6,7 @@ use App\Enums\ImageValidationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ItemImage;
 use App\Services\Audit\AuditService;
+use App\Services\Reports\ReportImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,7 +17,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ImageReviewController extends Controller
 {
-    public function __construct(public AuditService $auditService) {}
+    public function __construct(
+        public AuditService $auditService,
+        public ReportImageService $imageService,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -78,6 +82,10 @@ class ImageReviewController extends Controller
             'reviewed_at' => now(),
         ])->save();
 
+        if ($newStatus === ImageValidationStatus::Overridden && $report->is_public && $image->public_path === null) {
+            $this->imageService->generatePublicDerivative($image);
+        }
+
         $this->auditService->record(
             action: 'image.manual_review_decided',
             auditable: $image,
@@ -87,6 +95,12 @@ class ImageReviewController extends Controller
             organizationId: $report->handling_organization_id,
             request: $request,
         );
+
+        if ($request->input('redirect_to') === 'report') {
+            return redirect()
+                ->route('admin.reports.show', $report)
+                ->with('status', __('Image review decision recorded.'));
+        }
 
         return redirect()
             ->route('admin.images.reviews')
