@@ -278,8 +278,16 @@ class AdminDataTableController extends Controller
         $recordsTotal = (clone $baseQuery)->count();
         $query = (clone $baseQuery)->with(['claimant', 'itemReport', 'lostReport']);
 
-        if ($request->filled('status') && in_array($request->string('status')->toString(), ClaimStatus::values(), true)) {
-            $query->where('status', $request->string('status')->toString());
+        $statusFilter = $request->string('status')->toString();
+        if ($statusFilter === 'active') {
+            $query->whereIn('status', [
+                ClaimStatus::Submitted->value,
+                ClaimStatus::UnderReview->value,
+                ClaimStatus::InfoRequested->value,
+                ClaimStatus::Approved->value,
+            ]);
+        } elseif ($statusFilter !== '' && in_array($statusFilter, ClaimStatus::values(), true)) {
+            $query->where('status', $statusFilter);
         }
 
         $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);

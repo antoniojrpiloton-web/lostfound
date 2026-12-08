@@ -27,7 +27,9 @@
                         <div class="text-secondary">{{ $report->category?->label() }} · {{ $report->location?->name ?: ($report->location_details ?: 'Boracay Island') }} · {{ __('Custody:') }} {{ $report->custodyOrganization?->name }}</div>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge {{ $idStatus->badgeClass() }}">{{ __($idStatus->label()) }}</span>
+                        @if ($requireVerifiedUser)
+                            <span class="badge {{ $idStatus->badgeClass() }}">{{ __($idStatus->label()) }}</span>
+                        @endif
                         <span class="badge {{ $limitReached ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-info-subtle text-info-emphasis border border-info-subtle' }}">
                             {{ __('Attempts Used:') }} {{ $attemptsUsed }} / {{ $maxAttempts }}
                         </span>
@@ -49,6 +51,14 @@
                     <a href="{{ route('verification.show') }}" class="btn btn-sm btn-warning fw-semibold">
                         <i class="bi bi-person-badge me-1" aria-hidden="true"></i>{{ __('Go to Identity Verification') }}
                     </a>
+                </div>
+            @else
+                <div class="alert alert-info small d-flex align-items-start gap-2 mb-3">
+                    <i class="bi bi-person-vcard text-primary flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <div>
+                        <strong>{{ __('In-Person ID Verification at Pickup Venue:') }}</strong>
+                        {{ __('No Valid ID upload is required to submit this claim. Once your claim is approved, please bring an original government-issued Valid ID to the Police Station or designated pickup venue for in-person verification before item release.') }}
+                    </div>
                 </div>
             @endif
 

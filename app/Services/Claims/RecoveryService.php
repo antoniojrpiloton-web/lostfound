@@ -4,6 +4,7 @@ namespace App\Services\Claims;
 
 use App\Enums\ClaimStatus;
 use App\Enums\CustodyAction;
+use App\Enums\IdentityVerificationStatus;
 use App\Enums\ItemStatus;
 use App\Enums\StatusDimension;
 use App\Models\Claim;
@@ -77,6 +78,22 @@ class RecoveryService
                 return $this->confirm($recovery, $actor, $request);
             }
 
+            $claim->loadMissing('claimant');
+            $emailContext = ClaimService::buildClaimEmailContext($claim);
+
+            $this->notifications->send(
+                recipient: $claim->claimant,
+                eventKey: 'recovery.recorded',
+                title: __('Physical Turnover Recorded (:ref)', ['ref' => $foundReport->reference_no]),
+                body: __('Your in-person ID verification and physical turnover for ":item" have been recorded and are awaiting final institutional confirmation.', [
+                    'item' => $foundReport->item_name,
+                ]),
+                actionUrl: route('claims.show_own', $claim),
+                meta: array_merge(['recovery_id' => $recovery->id, 'claim_id' => $claim->id], $emailContext),
+            );
+
+            $this->notifyOrganizationAdminsForConfirmation($recovery, $foundReport, $claim, $actor, $emailContext);
+
             return $recovery;
         });
     }
@@ -100,6 +117,21 @@ class RecoveryService
             }
 
             $lockedRecovery->forceFill(['confirmed_by' => $actor->id])->save();
+
+            $claimant = $claim->claimant;
+            if (
+                $claimant instanceof User
+                && $lockedRecovery->verification_outcome === 'verified'
+                && ! $claimant->hasVerifiedIdentity()
+            ) {
+                $claimant->forceFill([
+                    'identity_verification_status' => IdentityVerificationStatus::Verified,
+                    'identity_id_type' => $lockedRecovery->id_type,
+                    'identity_id_number_last4' => $lockedRecovery->id_last4,
+                    'identity_verified_by' => $actor->id,
+                    'identity_verified_at' => now(),
+                ])->save();
+            }
 
             $oldClaimStatus = $claim->status->value;
             $claim->forceFill(['status' => ClaimStatus::Completed])->save();
@@ -187,6 +219,20 @@ class RecoveryService
                     'changed_by' => $actor->id,
                     'remarks' => __('Automatically closed: item returned to verified owner.'),
                 ]);
+
+                $competing->loadMissing('claimant');
+                $competingContext = ClaimService::buildClaimEmailContext($competing);
+
+                $this->notifications->send(
+                    recipient: $competing->claimant,
+                    eventKey: 'claim.rejected',
+                    title: __('Claim Closed (:ref)', ['ref' => $competing->reference_no]),
+                    body: __('Your claim for ":item" has been closed because the item has been physically returned to its verified owner.', [
+                        'item' => $foundReport->item_name,
+                    ]),
+                    actionUrl: route('claims.show_own', $competing),
+                    meta: array_merge(['claim_id' => $competing->id, 'recovery_id' => $lockedRecovery->id], $competingContext),
+                );
             }
 
             $this->auditService->record(
@@ -202,16 +248,66 @@ class RecoveryService
                 request: $request,
             );
 
+            $emailContext = ClaimService::buildClaimEmailContext($claim);
+
             $this->notifications->send(
                 recipient: $claim->claimant,
                 eventKey: 'item.recovered',
                 title: __('Item Recovery Confirmed (:ref)', ['ref' => $foundReport->reference_no]),
                 body: __('The physical turnover of ":item" has been confirmed. Thank you for using Boracay Lost and Found.', ['item' => $foundReport->item_name]),
                 actionUrl: route('claims.show_own', $claim),
-                meta: ['recovery_id' => $lockedRecovery->id],
+                meta: array_merge(['recovery_id' => $lockedRecovery->id], $emailContext),
             );
 
             return $lockedRecovery->fresh();
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $emailContext
+     */
+    protected function notifyOrganizationAdminsForConfirmation(
+        ItemRecovery $recovery,
+        ItemReport $foundReport,
+        Claim $claim,
+        User $actor,
+        array $emailContext = [],
+    ): void {
+        $admins = User::query()
+            ->where('status', 'active')
+            ->whereKeyNot($actor->id)
+            ->where(function ($query) use ($recovery): void {
+                $query->whereHas('memberships', function ($membershipQuery) use ($recovery): void {
+                    $membershipQuery->where('organization_id', $recovery->organization_id)
+                        ->where('status', 'active')
+                        ->whereHas('role', function ($roleQuery): void {
+                            $roleQuery->where('key', 'institution_admin');
+                        });
+                })->orWhereHas('memberships', function ($membershipQuery): void {
+                    $membershipQuery->where('status', 'active')
+                        ->whereHas('role', function ($roleQuery): void {
+                            $roleQuery->where('key', 'platform_super_admin');
+                        });
+                })->orWhereHas('roles', function ($roleQuery): void {
+                    $roleQuery->where('key', 'platform_super_admin');
+                });
+            })
+            ->get()
+            ->unique('id');
+
+        foreach ($admins as $admin) {
+            $this->notifications->send(
+                recipient: $admin,
+                eventKey: 'recovery.pending_confirmation',
+                title: __('Turnover Pending Confirmation (:ref)', ['ref' => $foundReport->reference_no]),
+                body: __(':actor recorded a physical turnover draft for ":item" (Claim :claim_ref) and it requires administrator confirmation.', [
+                    'actor' => $actor->name,
+                    'item' => $foundReport->item_name,
+                    'claim_ref' => $claim->reference_no,
+                ]),
+                actionUrl: route('admin.recoveries.index'),
+                meta: array_merge(['recovery_id' => $recovery->id, 'claim_id' => $claim->id], $emailContext),
+            );
+        }
     }
 }

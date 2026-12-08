@@ -8,6 +8,7 @@ use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Services\Claims\ClaimService;
 use App\Services\MasterData\AdminListFilterService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,20 +30,41 @@ class AdminClaimController extends Controller
 
         $user = $request->user();
 
-        $query = Claim::query()
-            ->with(['itemReport.barangay', 'itemReport.custodyOrganization', 'claimant', 'lostReport'])
-            ->latest('submitted_at');
+        $baseQuery = Claim::query();
 
         if (! $user->isPlatformSuperAdmin()) {
             $orgId = $user->organizationId();
-            $query->whereHas('itemReport', function ($q) use ($orgId): void {
+            $baseQuery->whereHas('itemReport', function ($q) use ($orgId): void {
                 $q->where('custody_organization_id', $orgId)
                     ->orWhere('handling_organization_id', $orgId);
             });
         }
 
-        if ($request->filled('status') && in_array($request->string('status')->toString(), ClaimStatus::values(), true)) {
-            $query->where('status', $request->string('status')->toString());
+        $activeStatuses = [
+            ClaimStatus::Submitted->value,
+            ClaimStatus::UnderReview->value,
+            ClaimStatus::InfoRequested->value,
+            ClaimStatus::Approved->value,
+        ];
+
+        $statusCounts = [
+            'all' => (clone $baseQuery)->count(),
+            'active' => (clone $baseQuery)->whereIn('status', $activeStatuses)->count(),
+            'approved' => (clone $baseQuery)->where('status', ClaimStatus::Approved->value)->count(),
+            'completed' => (clone $baseQuery)->where('status', ClaimStatus::Completed->value)->count(),
+            'rejected' => (clone $baseQuery)->where('status', ClaimStatus::Rejected->value)->count(),
+            'withdrawn' => (clone $baseQuery)->where('status', ClaimStatus::Withdrawn->value)->count(),
+        ];
+
+        $query = (clone $baseQuery)
+            ->with(['itemReport.barangay', 'itemReport.custodyOrganization', 'claimant', 'lostReport'])
+            ->latest('submitted_at');
+
+        $statusFilter = $request->string('status')->toString();
+        if ($statusFilter === 'active') {
+            $query->whereIn('status', $activeStatuses);
+        } elseif ($statusFilter !== '' && in_array($statusFilter, ClaimStatus::values(), true)) {
+            $query->where('status', $statusFilter);
         }
 
         $this->listFilters->applyCategoryFilter($query, $request, ['itemReport']);
@@ -50,10 +72,10 @@ class AdminClaimController extends Controller
 
         $claims = $query->paginate(15)->withQueryString();
 
-        return view('admin.claims.index', compact('claims'));
+        return view('admin.claims.index', compact('claims', 'statusCounts', 'statusFilter'));
     }
 
-    public function show(Claim $claim): View
+    public function show(Request $request, Claim $claim): View
     {
         Gate::authorize('viewInstitutional', $claim);
 
@@ -70,8 +92,22 @@ class AdminClaimController extends Controller
         ]);
 
         $maxAttempts = $this->claimService->maxVerificationAttempts();
+        $chatMessages = ClaimService::buildChatMessages($claim, (int) $request->user()->id, isAdmin: true);
+        $chatOpen = ClaimService::isChatOpen($claim);
 
-        return view('admin.claims.show', compact('claim', 'maxAttempts'));
+        return view('admin.claims.show', compact('claim', 'maxAttempts', 'chatMessages', 'chatOpen'));
+    }
+
+    public function messages(Request $request, Claim $claim): JsonResponse
+    {
+        Gate::authorize('viewInstitutional', $claim);
+
+        return response()->json([
+            'status' => $claim->status->value,
+            'status_label' => ucwords(str_replace('_', ' ', $claim->status->value)),
+            'chat_open' => ClaimService::isChatOpen($claim),
+            'messages' => ClaimService::buildChatMessages($claim, (int) $request->user()->id, isAdmin: true),
+        ]);
     }
 
     public function downloadEvidence(Claim $claim, ClaimEvidence $evidence): StreamedResponse
@@ -88,7 +124,7 @@ class AdminClaimController extends Controller
         ]);
     }
 
-    public function requestInfo(Request $request, Claim $claim): RedirectResponse
+    public function requestInfo(Request $request, Claim $claim): RedirectResponse|JsonResponse
     {
         Gate::authorize('requestInfo', $claim);
 
@@ -99,9 +135,24 @@ class AdminClaimController extends Controller
         $actor = $request->user();
 
         try {
-            $this->claimService->requestAdditionalInfo($claim, $actor, $validated['remarks'], $request);
+            $updated = $this->claimService->requestAdditionalInfo($claim, $actor, $validated['remarks'], $request);
         } catch (RuntimeException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
             return redirect()->route('admin.claims.show', $claim)->withErrors(['claim' => $exception->getMessage()]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => __('Additional information requested from claimant.'),
+                'status' => $updated->status->value,
+                'status_label' => ucwords(str_replace('_', ' ', $updated->status->value)),
+                'chat_open' => ClaimService::isChatOpen($updated),
+                'messages' => ClaimService::buildChatMessages($updated, (int) $actor->id, isAdmin: true),
+            ]);
         }
 
         return redirect()->route('admin.claims.show', $claim)->with('status', __('Additional information requested from claimant.'));
@@ -137,6 +188,39 @@ class AdminClaimController extends Controller
         }
 
         return redirect()->route('admin.claims.show', $claim)->with('status', __('Claim approved and ready for physical turnover confirmation.'));
+    }
+
+    public function reschedule(Request $request, Claim $claim): RedirectResponse
+    {
+        Gate::authorize('viewInstitutional', $claim);
+
+        $actor = $request->user();
+        if (! ($actor->can('decide', $claim) || $actor->hasPermission('recovery.record'))) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'pickup_mode' => ['required', 'string', 'in:station_pickup,next_day_booth'],
+            'pickup_location' => ['nullable', 'string', 'max:180'],
+            'turnover_scheduled_at' => ['required', 'date', 'after_or_equal:now'],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $this->claimService->rescheduleTurnover(
+                claim: $claim,
+                actor: $actor,
+                pickupMode: $validated['pickup_mode'],
+                pickupLocation: $validated['pickup_location'] ?? null,
+                turnoverScheduledAt: $validated['turnover_scheduled_at'],
+                remarks: $validated['remarks'] ?? null,
+                request: $request,
+            );
+        } catch (RuntimeException $exception) {
+            return redirect()->route('admin.claims.show', $claim)->withErrors(['claim' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('admin.claims.show', $claim)->with('status', __('Pickup schedule updated and claimant notified.'));
     }
 
     public function reject(Request $request, Claim $claim): RedirectResponse

@@ -40,7 +40,7 @@ class SystemSettingSeeder extends Seeder
             ['key' => 'image_validation.object_review_threshold', 'group' => 'image_validation', 'value' => ['value' => 0.55]],
             ['key' => 'detection.yolo_enabled', 'group' => 'detection', 'value' => ['value' => false]],
             ['key' => 'detection.yolo_confidence_threshold', 'group' => 'detection', 'value' => ['value' => 0.40]],
-            ['key' => 'claims.require_verified_user', 'group' => 'claims', 'value' => ['value' => true]],
+            ['key' => 'claims.require_verified_user', 'group' => 'claims', 'value' => ['value' => false]],
             ['key' => 'claims.max_verification_attempts', 'group' => 'claims', 'value' => ['value' => 3]],
             ['key' => 'disposal.retention_days', 'group' => 'disposal', 'value' => ['value' => 180]],
             ['key' => 'institutions.admins_can_manage_staff', 'group' => 'institutions', 'value' => ['value' => true]],

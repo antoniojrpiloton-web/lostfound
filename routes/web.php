@@ -135,12 +135,14 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/my-claims', [PublicClaimController::class, 'mine'])->name('claims.mine');
     Route::get('/my-claims/{claim}', [PublicClaimController::class, 'show'])->name('claims.show_own');
     Route::get('/my-claims/{claim}/evidence/{evidence}', [PublicClaimController::class, 'downloadEvidence'])->name('claims.evidence_own');
+    Route::get('/my-claims/{claim}/messages', [PublicClaimController::class, 'messages'])->name('claims.messages_own');
     Route::post('/my-claims/{claim}/respond', [PublicClaimController::class, 'respond'])->name('claims.respond');
     Route::post('/my-claims/{claim}/withdraw', [PublicClaimController::class, 'withdraw'])->name('claims.withdraw');
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::patch('/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read_all');
+    Route::post('/notifications/flush-mail', [NotificationController::class, 'flushMail'])->name('notifications.flush_mail');
 
     Route::get('/my-verification', [UserVerificationController::class, 'show'])->name('verification.show');
     Route::post('/my-verification', [UserVerificationController::class, 'store'])
@@ -197,8 +199,10 @@ Route::middleware(['auth', 'institutional'])->prefix('admin')->name('admin.')->g
         Route::get('/claims', [AdminClaimController::class, 'index'])->name('claims.index');
         Route::get('/claims/{claim}', [AdminClaimController::class, 'show'])->name('claims.show');
         Route::get('/claims/{claim}/evidence/{evidence}', [AdminClaimController::class, 'downloadEvidence'])->name('claims.evidence');
+        Route::get('/claims/{claim}/messages', [AdminClaimController::class, 'messages'])->name('claims.messages');
         Route::patch('/claims/{claim}/request-info', [AdminClaimController::class, 'requestInfo'])->name('claims.request_info');
         Route::patch('/claims/{claim}/approve', [AdminClaimController::class, 'approve'])->name('claims.approve');
+        Route::patch('/claims/{claim}/reschedule', [AdminClaimController::class, 'reschedule'])->name('claims.reschedule');
         Route::patch('/claims/{claim}/reject', [AdminClaimController::class, 'reject'])->name('claims.reject');
         Route::post('/claims/{claim}/recovery', [AdminRecoveryController::class, 'store'])->name('claims.recovery.store');
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Public;
 
+use App\Enums\ClaimStatus;
 use App\Enums\ReportType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Public\StoreClaimRequest;
@@ -9,6 +10,7 @@ use App\Models\Claim;
 use App\Models\ClaimEvidence;
 use App\Models\ItemReport;
 use App\Services\Claims\ClaimService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -88,19 +90,42 @@ class PublicClaimController extends Controller
 
     public function mine(Request $request): View
     {
-
         $user = $request->user();
 
-        $claims = Claim::query()
-            ->with(['itemReport.barangay', 'itemReport.custodyOrganization'])
-            ->where('claimant_user_id', $user->id)
-            ->latest('submitted_at')
-            ->paginate(12);
+        $baseQuery = Claim::query()->where('claimant_user_id', $user->id);
 
-        return view('public.claims.mine', compact('claims'));
+        $activeStatuses = [
+            ClaimStatus::Submitted->value,
+            ClaimStatus::UnderReview->value,
+            ClaimStatus::InfoRequested->value,
+            ClaimStatus::Approved->value,
+        ];
+
+        $statusCounts = [
+            'all' => (clone $baseQuery)->count(),
+            'active' => (clone $baseQuery)->whereIn('status', $activeStatuses)->count(),
+            'completed' => (clone $baseQuery)->where('status', ClaimStatus::Completed->value)->count(),
+            'withdrawn' => (clone $baseQuery)->where('status', ClaimStatus::Withdrawn->value)->count(),
+            'rejected' => (clone $baseQuery)->where('status', ClaimStatus::Rejected->value)->count(),
+        ];
+
+        $query = (clone $baseQuery)
+            ->with(['itemReport.barangay', 'itemReport.custodyOrganization'])
+            ->latest('submitted_at');
+
+        $statusFilter = $request->string('status')->toString();
+        if ($statusFilter === 'active') {
+            $query->whereIn('status', $activeStatuses);
+        } elseif ($statusFilter !== '' && in_array($statusFilter, ClaimStatus::values(), true)) {
+            $query->where('status', $statusFilter);
+        }
+
+        $claims = $query->paginate(12)->withQueryString();
+
+        return view('public.claims.mine', compact('claims', 'statusCounts', 'statusFilter'));
     }
 
-    public function show(Claim $claim): View
+    public function show(Request $request, Claim $claim): View
     {
         Gate::authorize('viewOwn', $claim);
 
@@ -115,8 +140,22 @@ class PublicClaimController extends Controller
         ]);
 
         $maxAttempts = $this->claimService->maxVerificationAttempts();
+        $chatMessages = ClaimService::buildChatMessages($claim, (int) $request->user()->id);
+        $chatOpen = ClaimService::isChatOpen($claim);
 
-        return view('public.claims.show', compact('claim', 'maxAttempts'));
+        return view('public.claims.show', compact('claim', 'maxAttempts', 'chatMessages', 'chatOpen'));
+    }
+
+    public function messages(Request $request, Claim $claim): JsonResponse
+    {
+        Gate::authorize('viewOwn', $claim);
+
+        return response()->json([
+            'status' => $claim->status->value,
+            'status_label' => ucwords(str_replace('_', ' ', $claim->status->value)),
+            'chat_open' => ClaimService::isChatOpen($claim),
+            'messages' => ClaimService::buildChatMessages($claim, (int) $request->user()->id),
+        ]);
     }
 
     public function downloadEvidence(Claim $claim, ClaimEvidence $evidence): StreamedResponse
@@ -133,7 +172,7 @@ class PublicClaimController extends Controller
         ]);
     }
 
-    public function respond(Request $request, Claim $claim): RedirectResponse
+    public function respond(Request $request, Claim $claim): RedirectResponse|JsonResponse
     {
         Gate::authorize('viewOwn', $claim);
 
@@ -147,9 +186,24 @@ class PublicClaimController extends Controller
         $files = $request->file('evidence', []);
 
         try {
-            $this->claimService->respondToInfoRequest($claim, $user, $validated['details'], is_array($files) ? $files : [], $request);
+            $updated = $this->claimService->respondToInfoRequest($claim, $user, $validated['details'], is_array($files) ? $files : [], $request);
         } catch (RuntimeException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
             return redirect()->route('claims.show_own', $claim)->withErrors(['claim' => $exception->getMessage()]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'message' => __('Additional details submitted for review.'),
+                'status' => $updated->status->value,
+                'status_label' => ucwords(str_replace('_', ' ', $updated->status->value)),
+                'chat_open' => ClaimService::isChatOpen($updated),
+                'messages' => ClaimService::buildChatMessages($updated, (int) $user->id),
+            ]);
         }
 
         return redirect()->route('claims.show_own', $claim)->with('status', __('Additional details submitted for review.'));

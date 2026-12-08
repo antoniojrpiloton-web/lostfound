@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
+use App\Services\Notifications\NotificationDispatcher;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -41,5 +43,10 @@ class NotificationController extends Controller
         $user->unreadNotifications->markAsRead();
 
         return back()->with('status', __('All notifications marked as read.'));
+    }
+
+    public function flushMail(NotificationDispatcher $dispatcher): JsonResponse
+    {
+        return response()->json($dispatcher->flushQueuedMail());
     }
 }

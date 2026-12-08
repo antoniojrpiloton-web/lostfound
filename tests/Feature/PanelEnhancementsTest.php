@@ -83,9 +83,72 @@ class PanelEnhancementsTest extends TestCase
             ->assertJsonPath('suggested_category.slug', 'mobile-phones');
     }
 
+    public function test_unverified_user_can_claim_without_online_id_and_is_verified_in_person_at_venue(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $publicUser = User::factory()->identityUnverified()->create();
+
+        $found = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+        ]);
+
+        $this->actingAs($publicUser)
+            ->get(route('claims.create', $found->reference_no))
+            ->assertOk()
+            ->assertSee('In-Person ID Verification at Pickup Venue');
+
+        $this->actingAs($publicUser)
+            ->post(route('claims.store', $found->reference_no), [
+                'ownership_description' => 'This is my smartphone lost at Station 2.',
+                'distinguishing_details' => 'Has a cracked corner protector.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.approve', $claim), [
+                'pickup_mode' => 'station_pickup',
+                'remarks' => 'Ownership details match.',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($publicUser)
+            ->get(route('claims.show_own', $claim))
+            ->assertOk()
+            ->assertSee('Claim Approved — Bring a Valid ID to the Venue');
+
+        $this->actingAs($admin)
+            ->post(route('admin.claims.recovery.store', $claim), [
+                'received_by_name' => $publicUser->name,
+                'id_type' => 'Passport',
+                'id_last4' => '4821',
+                'verification_outcome' => 'verified',
+                'confirm_now' => '1',
+            ])
+            ->assertRedirect();
+
+        $publicUser->refresh();
+        $this->assertSame(IdentityVerificationStatus::Verified, $publicUser->identity_verification_status);
+        $this->assertSame('Passport', $publicUser->identity_id_type);
+        $this->assertSame('4821', $publicUser->identity_id_number_last4);
+        $this->assertSame(ItemStatus::Returned, $found->fresh()->item_status);
+    }
+
     public function test_unverified_user_cannot_claim_until_valid_id_is_approved_by_admin(): void
     {
         Storage::fake('local');
+
+        SystemSetting::query()->where('key', 'claims.require_verified_user')->update([
+            'value' => ['value' => true],
+        ]);
+        app(MasterDataCacheService::class)->forgetSettings();
 
         $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
         $admin = $this->createUserWithRole('institution_admin', $balabag);

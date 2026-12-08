@@ -3,12 +3,39 @@
 @section('title', __('My Claims'))
 
 @section('content')
+    @php
+        $activeStatus = $statusFilter ?? request('status', '');
+        $quickTabs = [
+            ['key' => '', 'label' => __('All'), 'count' => $statusCounts['all'] ?? 0],
+            ['key' => 'active', 'label' => __('Active'), 'count' => $statusCounts['active'] ?? 0],
+            ['key' => 'completed', 'label' => __('Completed'), 'count' => $statusCounts['completed'] ?? 0],
+            ['key' => 'withdrawn', 'label' => __('Withdrawn'), 'count' => $statusCounts['withdrawn'] ?? 0],
+            ['key' => 'rejected', 'label' => __('Rejected'), 'count' => $statusCounts['rejected'] ?? 0],
+        ];
+    @endphp
+
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
             <div class="blf-page-eyebrow">{{ __('Personal History') }}</div>
             <h1 class="h4 text-navy fw-bold mb-0">{{ __('My Ownership Claims') }}</h1>
         </div>
         <a href="{{ route('public.items.index', ['type' => 'found']) }}" class="btn btn-sm btn-primary">{{ __('Browse Found Items') }}</a>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        @foreach ($quickTabs as $tab)
+            @php
+                $isActive = $activeStatus === $tab['key'];
+                $tabUrl = route('claims.mine', $tab['key'] !== '' ? ['status' => $tab['key']] : []);
+            @endphp
+            <a
+                href="{{ $tabUrl }}"
+                class="btn btn-sm d-inline-flex align-items-center gap-2 {{ $isActive ? 'btn-primary' : 'btn-light bg-white border text-navy' }}"
+            >
+                <span>{{ $tab['label'] }}</span>
+                <span class="badge rounded-pill {{ $isActive ? 'bg-white text-primary' : 'bg-light text-secondary border' }}">{{ $tab['count'] }}</span>
+            </a>
+        @endforeach
     </div>
 
     <div class="blf-panel-card overflow-hidden">
@@ -42,9 +69,17 @@
                     @empty
                         <tr>
                             <td colspan="6">
-                                <x-empty-state icon="bi-patch-check" :title="__('No ownership claims submitted yet')" :message="__('Browse verified found items in custody to submit an ownership claim.')">
-                                    <a href="{{ route('public.items.index', ['type' => 'found']) }}" class="btn btn-sm btn-primary">{{ __('Browse Found Items') }}</a>
-                                </x-empty-state>
+                                @if ($activeStatus === 'withdrawn')
+                                    <x-empty-state icon="bi-arrow-counterclockwise" :title="__('No withdrawn claims')" :message="__('Claims that you withdraw will appear here for your personal reference.')" />
+                                @elseif ($activeStatus !== '')
+                                    <x-empty-state icon="bi-funnel" :title="__('No claims match this filter')" :message="__('Switch to All to view your complete ownership claim history.')">
+                                        <a href="{{ route('claims.mine') }}" class="btn btn-sm btn-outline-primary">{{ __('View All Claims') }}</a>
+                                    </x-empty-state>
+                                @else
+                                    <x-empty-state icon="bi-patch-check" :title="__('No ownership claims submitted yet')" :message="__('Browse verified found items in custody to submit an ownership claim.')">
+                                        <a href="{{ route('public.items.index', ['type' => 'found']) }}" class="btn btn-sm btn-primary">{{ __('Browse Found Items') }}</a>
+                                    </x-empty-state>
+                                @endif
                             </td>
                         </tr>
                     @endforelse

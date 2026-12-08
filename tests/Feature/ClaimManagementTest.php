@@ -3,19 +3,27 @@
 namespace Tests\Feature;
 
 use App\Enums\ClaimStatus;
+use App\Enums\CustodyStage;
 use App\Enums\ItemStatus;
 use App\Enums\MembershipStatus;
+use App\Enums\NotificationDeliveryStatus;
 use App\Models\Barangay;
 use App\Models\Category;
 use App\Models\Claim;
 use App\Models\ItemReport;
+use App\Models\NotificationDelivery;
 use App\Models\Organization;
 use App\Models\OrganizationMembership;
 use App\Models\Role;
+use App\Models\SystemSetting;
 use App\Models\User;
+use App\Notifications\SystemEventNotification;
+use App\Services\MasterData\MasterDataCacheService;
+use App\Services\Notifications\NotificationDispatcher;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -258,6 +266,518 @@ class ClaimManagementTest extends TestCase
         ]);
 
         $this->assertFalse($alreadyDisposed->isClaimable());
+    }
+
+    public function test_institutional_user_sees_claim_notice_instead_of_claim_button_on_public_found_item(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::AwaitingTurnover,
+            'is_public' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('public.items.show', $foundReport->reference_no))
+            ->assertOk()
+            ->assertDontSee('Claim This Found Item')
+            ->assertSee('Staff and admin accounts cannot submit ownership claims.');
+    }
+
+    public function test_requesting_additional_claim_info_notifies_claimant_via_email_and_database(): void
+    {
+        Notification::fake();
+
+        SystemSetting::query()->where('key', 'notifications.email_enabled')->update([
+            'value' => ['value' => true],
+        ]);
+        app(MasterDataCacheService::class)->forgetSettings();
+
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $claimant = User::factory()->create();
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+            'item_name' => 'Aqua Flask Tumbler',
+        ]);
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundReport->reference_no), [
+                'ownership_description' => 'Lost my yellow aqua flask near Tambisaan port.',
+                'distinguishing_details' => 'Small dent at the bottom.',
+            ])
+            ->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.request_info', $claim), [
+                'remarks' => 'Please share a photo of the sticker or purchase receipt.',
+            ])
+            ->assertRedirect(route('admin.claims.show', $claim));
+
+        $this->assertSame(ClaimStatus::InfoRequested, $claim->fresh()->status);
+
+        $this->actingAs($admin)
+            ->get(route('admin.claims.show', $claim))
+            ->assertOk()
+            ->assertDontSee('Conversation closed.');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.request_info', $claim), [
+                'remarks' => 'Also include the approximate time you dropped it.',
+            ])
+            ->assertRedirect(route('admin.claims.show', $claim))
+            ->assertSessionHasNoErrors();
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            function (SystemEventNotification $notification, array $channels) use ($claim): bool {
+                return $notification->eventKey === 'claim.info_requested'
+                    && in_array('mail', $channels, true)
+                    && in_array('database', $channels, true)
+                    && str_contains($notification->body, 'Please share a photo of the sticker or purchase receipt.')
+                    && $notification->actionUrl === route('claims.show_own', $claim);
+            }
+        );
+
+        Notification::assertSentTo(
+            $admin,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'claim.submitted_staff'
+                && in_array('mail', $channels, true)
+        );
+
+        $this->actingAs($claimant)
+            ->post(route('claims.respond', $claim), [
+                'details' => 'Attached receipt and sticker photo from last week.',
+            ])
+            ->assertRedirect(route('claims.show_own', $claim));
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            function (SystemEventNotification $n, array $channels) use ($claimant, $claim): bool {
+                if ($n->eventKey !== 'claim.info_provided' || ! in_array('mail', $channels, true)) {
+                    return false;
+                }
+
+                $mailMessage = $n->toMail($claimant);
+                $mailText = implode("\n", $mailMessage->introLines);
+
+                return $mailMessage->subject === '['.config('app.name').'] Claim '.$claim->reference_no.' — Aqua Flask Tumbler'
+                    && str_contains($mailText, 'Claim Conversation & Updates')
+                    && str_contains($mailText, 'Please share a photo of the sticker or purchase receipt.')
+                    && str_contains($mailText, 'Attached receipt and sticker photo from last week.');
+            }
+        );
+
+        Notification::assertSentTo(
+            $admin,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'claim.info_provided_staff'
+                && in_array('mail', $channels, true)
+                && str_contains($n->body, 'Attached receipt and sticker photo from last week.')
+        );
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.approve', $claim), [
+                'pickup_mode' => 'station_pickup',
+                'remarks' => 'Verified ownership proof.',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'claim.approved'
+                && in_array('mail', $channels, true)
+        );
+
+        $staff = $this->createUserWithRole('institution_staff', $balabag);
+
+        $this->actingAs($staff)
+            ->post(route('admin.claims.recovery.store', $claim), [
+                'received_by_name' => $claimant->name,
+                'id_type' => 'Passport',
+                'id_last4' => '4821',
+                'verification_outcome' => 'verified',
+            ])
+            ->assertRedirect();
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'recovery.recorded'
+                && in_array('mail', $channels, true)
+        );
+
+        Notification::assertSentTo(
+            $admin,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'recovery.pending_confirmation'
+                && in_array('mail', $channels, true)
+        );
+
+        $recovery = $claim->fresh()->recovery;
+        $this->assertNotNull($recovery);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.recoveries.confirm', $recovery))
+            ->assertRedirect();
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'item.recovered'
+                && in_array('mail', $channels, true)
+        );
+
+        $this->actingAs($admin)
+            ->get(route('admin.claims.show', $claim))
+            ->assertOk()
+            ->assertSee('Conversation closed.');
+    }
+
+    public function test_ajax_claim_chat_endpoints_work_for_admin_and_claimant(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $claimant = User::factory()->create();
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+        ]);
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundReport->reference_no), [
+                'ownership_description' => 'Lost my waterproof camera near Station 1.',
+                'distinguishing_details' => 'Blue wrist strap attached.',
+            ])
+            ->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.claims.request_info', $claim), [
+                'remarks' => 'Can you tell us the memory card brand inside?',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('status', ClaimStatus::InfoRequested->value)
+            ->assertJsonCount(2, 'messages');
+
+        $this->actingAs($claimant)
+            ->getJson(route('claims.messages_own', $claim))
+            ->assertOk()
+            ->assertJsonPath('chat_open', true)
+            ->assertJsonFragment(['message' => 'Can you tell us the memory card brand inside?']);
+
+        $this->actingAs($claimant)
+            ->postJson(route('claims.respond', $claim), [
+                'details' => 'It has a SanDisk Extreme 64GB microSD card.',
+                'evidence' => [UploadedFile::fake()->image('very_long_camera_receipt_filename_12345678901234567890.jpg', 400, 300)],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('status', ClaimStatus::UnderReview->value)
+            ->assertJsonCount(3, 'messages')
+            ->assertJsonPath('messages.2.attachments.0.is_image', true);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.claims.messages', $claim))
+            ->assertOk()
+            ->assertJsonPath('chat_open', true)
+            ->assertJsonFragment(['message' => 'It has a SanDisk Extreme 64GB microSD card.'])
+            ->assertJsonPath('messages.2.attachments.0.name', 'very_long_camera_receipt_filename_12345678901234567890.jpg');
+    }
+
+    public function test_approved_claim_can_be_rejected_at_venue_and_reverts_item_to_in_custody(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $wrongClaimant = User::factory()->create();
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+            'custody_stage' => CustodyStage::AtStation,
+        ]);
+
+        $this->actingAs($wrongClaimant)
+            ->post(route('claims.store', $foundReport->reference_no), [
+                'ownership_description' => 'I think this black phone is mine lost near Station 2.',
+                'distinguishing_details' => 'Has a dark case.',
+            ])
+            ->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.approve', $claim), [
+                'pickup_mode' => 'next_day_booth',
+                'pickup_location' => 'Station 2 Tent',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(CustodyStage::ScheduledForBooth, $foundReport->fresh()->custody_stage);
+
+        $this->actingAs($admin)
+            ->get(route('admin.claims.show', $claim))
+            ->assertOk()
+            ->assertSee('Release Item')
+            ->assertSee('Failed Verification');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.reject', $claim), [
+                'remarks' => 'Failed in-person inspection: claimant could not unlock the device.',
+            ])
+            ->assertRedirect(route('admin.claims.show', $claim));
+
+        $this->assertSame(ClaimStatus::Rejected, $claim->fresh()->status);
+        $this->assertSame(ItemStatus::InCustody, $foundReport->fresh()->item_status);
+        $this->assertSame(CustodyStage::AtStation, $foundReport->fresh()->custody_stage);
+        $this->assertTrue($foundReport->fresh()->isClaimable());
+    }
+
+    public function test_approved_claim_can_be_rescheduled_without_closing_transaction(): void
+    {
+        Notification::fake();
+
+        SystemSetting::query()->where('key', 'notifications.email_enabled')->update([
+            'value' => ['value' => true],
+        ]);
+        app(MasterDataCacheService::class)->forgetSettings();
+
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $claimant = User::factory()->create();
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+            'custody_stage' => CustodyStage::AtStation,
+        ]);
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundReport->reference_no), [
+                'ownership_description' => 'Lost my passport pouch near Station 1.',
+                'distinguishing_details' => 'Has a green luggage tag inside.',
+            ])
+            ->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.approve', $claim), [
+                'pickup_mode' => 'station_pickup',
+                'pickup_location' => 'Boracay Tourist Police Station',
+            ])
+            ->assertRedirect();
+
+        $nextDate = now()->addDays(2)->format('Y-m-d\TH:i');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.claims.reschedule', $claim), [
+                'pickup_mode' => 'next_day_booth',
+                'pickup_location' => 'Station 1 Police Booth',
+                'turnover_scheduled_at' => $nextDate,
+                'remarks' => 'Owner requested reschedule because Valid ID was left at the hotel.',
+            ])
+            ->assertRedirect(route('admin.claims.show', $claim))
+            ->assertSessionHasNoErrors();
+
+        $claim->refresh();
+        $this->assertSame(ClaimStatus::Approved, $claim->status);
+        $this->assertSame('next_day_booth', $claim->pickup_mode);
+        $this->assertSame('Station 1 Police Booth', $claim->pickup_location);
+        $this->assertSame(CustodyStage::ScheduledForBooth, $foundReport->fresh()->custody_stage);
+
+        Notification::assertSentTo(
+            $claimant,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'claim.rescheduled'
+                && in_array('mail', $channels, true)
+                && str_contains($n->body, 'Owner requested reschedule because Valid ID was left at the hotel.')
+        );
+    }
+
+    public function test_platform_super_admin_receives_claimant_reply_and_background_mail_flushes(): void
+    {
+        Notification::fake();
+
+        SystemSetting::query()->where('key', 'notifications.email_enabled')->update([
+            'value' => ['value' => true],
+        ]);
+        app(MasterDataCacheService::class)->forgetSettings();
+
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $superAdmin = $this->createUserWithRole('platform_super_admin', null);
+        $claimant = User::factory()->create();
+
+        $foundReport = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => Category::query()->firstOrFail()->id,
+            'barangay_id' => Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id,
+            'item_status' => ItemStatus::InCustody,
+        ]);
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundReport->reference_no), [
+                'ownership_description' => 'Lost my watch at White Beach.',
+                'distinguishing_details' => 'Scratched clasp.',
+            ])
+            ->assertRedirect();
+
+        $claim = Claim::query()->firstOrFail();
+
+        $this->actingAs($claimant)
+            ->postJson(route('claims.respond', $claim), [
+                'details' => 'Here is my extra detail for the admin.',
+            ])
+            ->assertOk();
+
+        Notification::assertSentTo(
+            $superAdmin,
+            SystemEventNotification::class,
+            fn (SystemEventNotification $n, array $channels): bool => $n->eventKey === 'claim.info_provided_staff'
+                && in_array('mail', $channels, true)
+        );
+
+        // Verify non-blocking deferred mail queue + background flush endpoint
+        $dispatcher = app(NotificationDispatcher::class);
+        $dispatcher->send(
+            recipient: $superAdmin,
+            eventKey: 'claim.info_provided_staff',
+            title: 'Deferred Test Email',
+            body: 'Testing background mail flush.',
+            actionUrl: route('admin.claims.show', $claim),
+            meta: ['claim_id' => $claim->id],
+            deferMail: true,
+        );
+
+        $queuedDelivery = NotificationDelivery::query()
+            ->where('user_id', $superAdmin->id)
+            ->where('channel', 'mail')
+            ->where('status', NotificationDeliveryStatus::Queued->value)
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($queuedDelivery);
+        $this->assertTrue($dispatcher->hasPendingMail());
+
+        // Create the matching database notification row so flushQueuedMail can send it (since Notification::fake intercepted notifyNow)
+        $superAdmin->notifications()->create([
+            'id' => $queuedDelivery->notification_id,
+            'type' => SystemEventNotification::class,
+            'data' => [
+                'event' => 'claim.info_provided_staff',
+                'title' => 'Deferred Test Email',
+                'body' => 'Testing background mail flush.',
+                'action_url' => route('admin.claims.show', $claim),
+                'meta' => ['claim_id' => $claim->id],
+            ],
+        ]);
+
+        $this->actingAs($claimant)
+            ->postJson(route('notifications.flush_mail'))
+            ->assertOk()
+            ->assertJsonPath('sent', 1)
+            ->assertJsonPath('remaining', 0);
+
+        $this->assertSame(NotificationDeliveryStatus::Sent, $queuedDelivery->fresh()->status);
+        $this->assertFalse($dispatcher->hasPendingMail());
+    }
+
+    public function test_withdrawn_claims_masterlist_filters_for_public_and_admin_users(): void
+    {
+        $balabag = Organization::query()->where('code', 'LGU-BALABAG')->firstOrFail();
+        $admin = $this->createUserWithRole('institution_admin', $balabag);
+        $claimant = User::factory()->create();
+
+        $categoryId = Category::query()->firstOrFail()->id;
+        $barangayId = Barangay::query()->where('code', 'BRGY-BALABAG')->firstOrFail()->id;
+
+        $foundWithdrawn = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => $categoryId,
+            'barangay_id' => $barangayId,
+            'item_status' => ItemStatus::InCustody,
+            'item_name' => 'Withdrawn Sunnies',
+        ]);
+
+        $foundActive = ItemReport::factory()->found()->verified()->create([
+            'handling_organization_id' => $balabag->id,
+            'custody_organization_id' => $balabag->id,
+            'category_id' => $categoryId,
+            'barangay_id' => $barangayId,
+            'item_status' => ItemStatus::InCustody,
+            'item_name' => 'Active Backpack',
+        ]);
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundWithdrawn->reference_no), [
+                'ownership_description' => 'Thought these sunglasses were mine.',
+                'distinguishing_details' => 'Black frame.',
+            ])
+            ->assertRedirect();
+
+        $withdrawnClaim = Claim::query()->where('item_report_id', $foundWithdrawn->id)->firstOrFail();
+
+        $this->actingAs($claimant)
+            ->post(route('claims.withdraw', $withdrawnClaim))
+            ->assertRedirect();
+
+        $this->actingAs($claimant)
+            ->post(route('claims.store', $foundActive->reference_no), [
+                'ownership_description' => 'This blue backpack belongs to me.',
+                'distinguishing_details' => 'Keychain on front zipper.',
+            ])
+            ->assertRedirect();
+
+        $activeClaim = Claim::query()->where('item_report_id', $foundActive->id)->firstOrFail();
+
+        // Public user withdrawn masterlist
+        $this->actingAs($claimant)
+            ->get(route('claims.mine', ['status' => 'withdrawn']))
+            ->assertOk()
+            ->assertViewHas('claims', fn ($claims): bool => $claims->pluck('id')->all() === [$withdrawnClaim->id])
+            ->assertSee($withdrawnClaim->reference_no);
+
+        // Admin withdrawn masterlist + DataTable endpoint
+        $this->actingAs($admin)
+            ->get(route('admin.claims.index', ['status' => 'withdrawn']))
+            ->assertOk()
+            ->assertViewHas('claims', fn ($claims): bool => $claims->pluck('id')->all() === [$withdrawnClaim->id])
+            ->assertSee($withdrawnClaim->reference_no);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.datatables.claims', ['status' => 'withdrawn']))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1);
     }
 
     protected function createUserWithRole(string $roleKey, ?Organization $organization = null): User

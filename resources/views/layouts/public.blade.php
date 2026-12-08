@@ -238,6 +238,25 @@
     @if ((bool) app(\App\Services\MasterData\MasterDataCacheService::class)->setting('detection.yolo_enabled', false))
         <x-camera-detector-modal />
     @endif
+    @auth
+        <script>
+            window.blfFlushPendingMail = () => {
+                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch(@json(route('notifications.flush_mail')), {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': token,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                }).catch(() => {});
+            };
+            @if (app(\App\Services\Notifications\NotificationDispatcher::class)->hasPendingMail())
+                window.addEventListener('load', () => setTimeout(() => window.blfFlushPendingMail(), 150));
+            @endif
+        </script>
+    @endauth
     @stack('scripts')
 </body>
 </html>

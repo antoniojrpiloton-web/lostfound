@@ -21,6 +21,16 @@
 
     <div class="row g-3">
         <div class="col-lg-8">
+            @if ($claim->status === App\Enums\ClaimStatus::Approved)
+                <div class="alert alert-success small d-flex align-items-start gap-2 mb-3">
+                    <i class="bi bi-person-vcard-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+                    <div>
+                        <strong>{{ __('Claim Approved — Bring a Valid ID to the Venue:') }}</strong>
+                        {{ __('Please present an original government-issued Valid ID (e.g., PhilSys, Passport, Driver\'s License) in person at the Police Station or designated pickup venue for identity verification during item turnover.') }}
+                    </div>
+                </div>
+            @endif
+
             <div class="blf-panel-card p-4 mb-3 small">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="fw-semibold text-navy">{{ __('Claim Details') }}</span>
@@ -55,21 +65,20 @@
                 </dl>
             </div>
 
-            @if ($claim->status === App\Enums\ClaimStatus::InfoRequested)
-                <div class="blf-panel-card p-4 mb-3">
-                    <h2 class="h6 text-navy mb-2">{{ __('Respond to Information Request') }}</h2>
-                    <form method="POST" action="{{ route('claims.respond', $claim) }}" enctype="multipart/form-data">
-                        @csrf
-                        <div class="mb-2">
-                            <textarea name="details" rows="3" class="form-control form-control-sm" placeholder="{{ __('Provide the requested additional ownership proof...') }}" required></textarea>
-                        </div>
-                        <div class="mb-3">
-                            <input type="file" name="evidence[]" accept="image/jpeg,image/png,image/webp,application/pdf" multiple class="form-control form-control-sm">
-                        </div>
-                        <button type="submit" class="btn btn-sm btn-primary">{{ __('Submit Response') }}</button>
-                    </form>
-                </div>
-            @endif
+            <x-claim-chat
+                chat-id="publicClaimChat"
+                :reference-no="$claim->reference_no"
+                :messages="$chatMessages"
+                :send-url="route('claims.respond', $claim)"
+                :poll-url="route('claims.messages_own', $claim)"
+                method="POST"
+                field-name="details"
+                :can-send="$chatOpen"
+                :allow-attachments="true"
+                :title="$claim->itemReport?->custodyOrganization?->name ?? __('Handling Desk')"
+                :placeholder="__('Write a reply...')"
+                :submit-label="__('Send')"
+            />
 
             @if ($claim->evidence->isNotEmpty())
                 <div class="blf-panel-card p-3">

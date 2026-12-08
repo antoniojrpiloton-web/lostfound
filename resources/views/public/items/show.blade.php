@@ -147,6 +147,17 @@
                     </div>
                 </div>
 
+                @if ($canClaimFound && auth()->check() && auth()->user()->cannot('create', App\Models\Claim::class))
+                    <div class="d-flex align-items-start gap-2 px-3 py-2 rounded-2 bg-light border small text-secondary mb-2">
+                        <i class="bi bi-info-circle text-primary flex-shrink-0" aria-hidden="true"></i>
+                        <span>
+                            {{ auth()->user()->isInstitutionalUser()
+                                ? __('Staff and admin accounts cannot submit ownership claims. Switch to a public user account to claim this item.')
+                                : __('Your current account does not have permission to submit ownership claims.') }}
+                        </span>
+                    </div>
+                @endif
+
                 <div class="d-flex flex-wrap gap-2 mt-auto pt-2">
                     @if ($canClaimFound)
                         @auth
