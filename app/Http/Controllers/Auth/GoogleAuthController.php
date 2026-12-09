@@ -62,6 +62,7 @@ class GoogleAuthController extends Controller
 
         return Socialite::driver('google')
             ->setScopes(['openid', 'email', 'profile'])
+            ->with(['prompt' => 'select_account'])
             ->redirect();
     }
 
